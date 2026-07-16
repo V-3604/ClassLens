@@ -245,26 +245,44 @@ def cmd_factory(args: argparse.Namespace) -> int:
     max_attempts = args.limit if args.limit is not None else max(args.n * 3, args.n)
     if args.dry_run:
         print(
-            f"Dry run: target {args.misconception}, accept up to {args.n} item(s), "
-            f"at most {max_attempts} generation plus blind re-diagnosis attempts."
+            f"Dry run: {len(args.misconception)} target(s), accept up to {args.n} item(s) each, "
+            f"at most {max_attempts} generation plus blind re-diagnosis attempts per target."
         )
         print("Each viable attempt uses up to 2 cached GPT-5.6 calls; no calls made in dry run.")
         return 0
     print(
-        f"Estimated GPT-5.6 calls: up to {max_attempts * 2}; cached matches cost $0 on rerun."
+        f"Estimated GPT-5.6 calls: up to {len(args.misconception) * max_attempts * 2}; "
+        "cached matches cost $0 on rerun."
     )
-    result = generate_items(
-        args.misconception, taxonomy, args.n, max_attempts=max_attempts, seed=args.seed
-    )
+    results = [
+        generate_items(
+            misconception_id,
+            taxonomy,
+            args.n,
+            max_attempts=max_attempts,
+            seed=args.seed + index,
+        )
+        for index, misconception_id in enumerate(args.misconception)
+    ]
     output_path = Path("data/factory_items.jsonl")
+    existing_records = output_path.read_text(encoding="utf-8") if output_path.exists() else ""
     output_path.write_text(
-        "".join(json.dumps(item.__dict__) + "\n" for item in result.accepted + result.rejected),
+        existing_records
+        + "".join(
+            json.dumps(item.__dict__) + "\n"
+            for result in results
+            for item in result.accepted + result.rejected
+        ),
         encoding="utf-8",
     )
-    print(
-        f"Accepted {len(result.accepted)}; rejected {len(result.rejected)}; "
-        f"round-trip acceptance: {result.acceptance_rate:.1%}. Wrote {output_path}."
-    )
+    for result in results:
+        print(
+            f"{result.misconception_id}: accepted {len(result.accepted)}; "
+            f"rejected {len(result.rejected)}; round-trip acceptance: {result.acceptance_rate:.1%}; "
+            f"retrieval recall: {result.retrieval_recall:.1%} "
+            f"({result.n_retrieval_hits}/{result.n_retrieval_hits + result.n_retrieval_misses})."
+        )
+    print(f"Wrote {output_path} with accepted items and visible rejection reasons.")
     return 0
 
 
@@ -355,7 +373,12 @@ def build_parser() -> argparse.ArgumentParser:
     v.set_defaults(func=cmd_validate_rules)
 
     f = sub.add_parser("factory", help="Generate + verify recheck items for a misconception.")
-    f.add_argument("--misconception", required=True, help="Target misconception id.")
+    f.add_argument(
+        "--misconception",
+        required=True,
+        action="append",
+        help="Target misconception id; repeat for a multi-target factory batch.",
+    )
     f.add_argument("--n", type=int, default=5, help="Number of items to accept.")
     f.add_argument("--limit", type=int, default=None, help="Cap generation attempts (cost control).")
     f.add_argument("--dry-run", action="store_true", help="Plan without calling GPT-5.6.")

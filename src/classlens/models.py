@@ -97,6 +97,8 @@ class GeneratedItem:
     distractor: str  # produced by the buggy rule, not the LLM
     verified: bool  # passed blind round-trip re-diagnosis
     attempts: int  # generation attempts until accepted (or given up)
+    retrieval_hit: bool | None = None
+    rejection_reason: str | None = None
 
 
 @dataclass
@@ -105,6 +107,14 @@ class FactoryResult:
     accepted: list[GeneratedItem] = field(default_factory=list)
     rejected: list[GeneratedItem] = field(default_factory=list)
     acceptance_rate: float = 0.0
+    n_retrieval_hits: int = 0
+    n_retrieval_misses: int = 0
+
+    @property
+    def retrieval_recall(self) -> float:
+        """Return target-label recall among viable factory attempts."""
+        total = self.n_retrieval_hits + self.n_retrieval_misses
+        return self.n_retrieval_hits / total if total else 0.0
 
 
 @dataclass

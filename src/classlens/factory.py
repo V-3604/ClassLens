@@ -75,6 +75,8 @@ def generate_items(
         raise ValueError(f"Misconception {misconception_id} is absent from the loaded taxonomy.")
     accepted: list[GeneratedItem] = []
     rejected: list[GeneratedItem] = []
+    retrieval_hits = 0
+    retrieval_misses = 0
     for attempt in range(1, max_attempts + 1):
         if len(accepted) >= n:
             break
@@ -83,21 +85,40 @@ def generate_items(
         distractor = apply_rule(rule.rule_id, expression)
         if correct_answer is None or distractor is None or correct_answer == distractor:
             rejected.append(
-                GeneratedItem(misconception_id, stem, correct_answer or "unavailable", distractor or "unavailable", False, attempt)
+                GeneratedItem(
+                    misconception_id,
+                    stem,
+                    correct_answer or "unavailable",
+                    distractor or "unavailable",
+                    False,
+                    attempt,
+                    rejection_reason="invalid_rule_output",
+                )
             )
             continue
         question = Question(
-            question_id=f"factory-{seed}-{attempt}",
+            question_id=f"factory-{misconception_id}-{seed}-{attempt}",
             text=f"{stem}\nCanonical expression: {expression}",
             correct_answer=correct_answer,
         )
         response = StudentResponse("factory", question.question_id, distractor)
-        candidates = retrieve_candidates(response, question, taxonomy)
-        # Factory verification tests the reranker against a known executable target. The model
-        # is never told which candidate is intended, but appending it prevents a local-retrieval
-        # false negative from being misreported as a failed generated item.
+        candidates = retrieve_candidates(response, question, taxonomy, retrieval_mode="hybrid")
         if all(candidate.misconception_id != target.misconception_id for candidate, _ in candidates):
-            candidates.append((target, 0.0))
+            retrieval_misses += 1
+            rejected.append(
+                GeneratedItem(
+                    misconception_id,
+                    stem,
+                    correct_answer,
+                    distractor,
+                    False,
+                    attempt,
+                    retrieval_hit=False,
+                    rejection_reason="retrieval_miss",
+                )
+            )
+            continue
+        retrieval_hits += 1
         blind_match = map_response(
             response,
             question,
@@ -113,12 +134,20 @@ def generate_items(
             verified=blind_match.misconception is not None
             and blind_match.misconception.misconception_id == misconception_id,
             attempts=attempt,
+            retrieval_hit=True,
+            rejection_reason=None,
         )
-        (accepted if item.verified else rejected).append(item)
+        if item.verified:
+            accepted.append(item)
+        else:
+            item.rejection_reason = "blind_rerank_mismatch"
+            rejected.append(item)
     total = len(accepted) + len(rejected)
     return FactoryResult(
         misconception_id=misconception_id,
         accepted=accepted,
         rejected=rejected,
         acceptance_rate=len(accepted) / total if total else 0.0,
+        n_retrieval_hits=retrieval_hits,
+        n_retrieval_misses=retrieval_misses,
     )
