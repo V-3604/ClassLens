@@ -57,6 +57,7 @@ def test_retrieval_resolves_option_letter_to_answer_text(tmp_path: Path) -> None
 
     candidates = retrieve_candidates(wrong_response, question, taxonomy)
     assert candidates[0][0].misconception_id == "m1"
+    assert len(candidates) == 2
 
 
 def test_diagnose_writes_html_and_markdown(tmp_path: Path, monkeypatch: object) -> None:
@@ -98,6 +99,8 @@ def test_retrieval_only_benchmark(tmp_path: Path) -> None:
     result = run_benchmark(heldout_path, Taxonomy.load(taxonomy_path), use_rerank=False)
     assert result.n_items == 1
     assert result.accuracy_at_1_embed_only == 1.0
+    assert result.recall_at_25_embed_only == 1.0
+    assert result.accuracy_at_1_with_hypothesis_rerank == 0.0
 
 
 def test_eedi_preparation_groups_question_pairs(tmp_path: Path) -> None:

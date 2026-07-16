@@ -39,7 +39,11 @@ def render_report(
             f"Embedding-only accuracy@1/@3: {benchmark.accuracy_at_1_embed_only:.1%} / "
             f"{benchmark.accuracy_at_3_embed_only:.1%}. GPT-5.6 rerank: "
             f"{benchmark.accuracy_at_1_with_rerank:.1%} / {benchmark.accuracy_at_3_with_rerank:.1%}. "
-            f"Lift@1: {benchmark.lift_at_1:+.1%}."
+            f"Hypothesis + rerank: {benchmark.accuracy_at_1_with_hypothesis_rerank:.1%} / "
+            f"{benchmark.accuracy_at_3_with_hypothesis_rerank:.1%}. "
+            f"Recall@25 local / hypothesis: {benchmark.recall_at_25_embed_only:.1%} / "
+            f"{benchmark.recall_at_25_with_hypothesis:.1%}. "
+            f"Rerank lift@1: {benchmark.lift_at_1:+.1%}."
         )
     reteach_markdown = "\n\n".join(
         f"## {plan.misconception.text}\n\n{plan.worked_example}\n\n{plan.counterexample}\n\n"

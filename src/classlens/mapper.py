@@ -11,7 +11,7 @@ import re
 from pathlib import Path
 
 from .llm import complete
-from .models import MisconceptionMatch, Question, StudentResponse
+from .models import Misconception, MisconceptionMatch, Question, StudentResponse
 from .taxonomy import Taxonomy
 from .verify import is_answer_wrong
 
@@ -21,6 +21,29 @@ def _selected_answer_text(response: StudentResponse, question: Question) -> str:
     return question.options.get(response.chosen_answer, response.chosen_answer)
 
 
+def build_retrieval_query(response: StudentResponse, question: Question) -> str:
+    """Build the shared local-retrieval query from the actual selected answer text."""
+    query_parts = [question.text, f"Student answer: {_selected_answer_text(response, question)}"]
+    if response.explanation:
+        query_parts.append(f"Student explanation: {response.explanation}")
+    return "\n".join(query_parts)
+
+
+def hypothesize_misconception(response: StudentResponse, question: Question) -> str:
+    """Use GPT-5.6 to write one retrieval-oriented misconception hypothesis, cached on disk."""
+    prompt_template = (Path(__file__).parents[2] / "prompts" / "hypothesize.md").read_text(
+        encoding="utf-8"
+    )
+    hypothesis = complete(
+        f"{prompt_template}\n\n{build_retrieval_query(response, question)}",
+        temperature=0.0,
+        reasoning_effort="low",
+    ).strip()
+    if not hypothesis:
+        raise RuntimeError("GPT-5.6 returned an empty misconception hypothesis.")
+    return hypothesis
+
+
 def map_response(
     response: StudentResponse,
     question: Question,
@@ -28,6 +51,7 @@ def map_response(
     *,
     use_rerank: bool = False,
     candidates: list[tuple[Misconception, float]] | None = None,
+    hypothesis: str | None = None,
 ) -> MisconceptionMatch:
     if response.chosen_answer.strip() == question.correct_answer.strip():
         return MisconceptionMatch(
@@ -53,7 +77,7 @@ def map_response(
         candidates = retrieve_candidates(response, question, taxonomy)
     best, score = candidates[0]
     if use_rerank:
-        return _rerank_response(response, question, candidates)
+        return _rerank_response(response, question, candidates, hypothesis=hypothesis)
     return MisconceptionMatch(
         student_id=response.student_id,
         question_id=response.question_id,
@@ -70,19 +94,44 @@ def retrieve_candidates(
     question: Question,
     taxonomy: Taxonomy,
     *,
-    k: int = 10,
+    k: int = 25,
+    hypothesis: str | None = None,
 ) -> list[tuple[Misconception, float]]:
-    """Retrieve the one candidate pool shared by both benchmark ablation arms."""
-    query_parts = [question.text, f"Student answer: {_selected_answer_text(response, question)}"]
-    if response.explanation:
-        query_parts.append(f"Student explanation: {response.explanation}")
-    return taxonomy.retrieve_scored("\n".join(query_parts), k=k)
+    """Retrieve a local pool, fusing raw and hypothesis searches when available."""
+    raw_candidates = taxonomy.retrieve_scored(build_retrieval_query(response, question), k=k)
+    if not hypothesis:
+        return raw_candidates
+    hypothesis_candidates = taxonomy.retrieve_scored(hypothesis, k=k)
+    return fuse_candidate_pools(raw_candidates, hypothesis_candidates, k=k)
+
+
+def fuse_candidate_pools(
+    raw_candidates: list[tuple[Misconception, float]],
+    hypothesis_candidates: list[tuple[Misconception, float]],
+    *,
+    k: int,
+) -> list[tuple[Misconception, float]]:
+    """Fuse two rank lists with reciprocal-rank fusion into one fixed-size candidate pool."""
+    rank_constant = 60
+    scores: dict[str, float] = {}
+    misconceptions: dict[str, Misconception] = {}
+    for candidates in (raw_candidates, hypothesis_candidates):
+        for rank, (misconception, _) in enumerate(candidates, start=1):
+            misconception_id = misconception.misconception_id
+            misconceptions[misconception_id] = misconception
+            scores[misconception_id] = scores.get(misconception_id, 0.0) + 1.0 / (
+                rank_constant + rank
+            )
+    ranked_ids = sorted(scores, key=lambda item_id: (-scores[item_id], item_id))
+    return [(misconceptions[item_id], scores[item_id]) for item_id in ranked_ids[:k]]
 
 
 def _rerank_response(
     response: StudentResponse,
     question: Question,
     candidates: list[tuple[object, float]],
+    *,
+    hypothesis: str | None = None,
 ) -> MisconceptionMatch:
     """Use GPT-5.6 to verify and rank the local candidate set for one wrong answer."""
     prompt_template = (Path(__file__).parents[2] / "prompts" / "rerank.md").read_text(
@@ -97,6 +146,8 @@ def _rerank_response(
         f"Student answer text: {_selected_answer_text(response, question)}\n"
         f"Student explanation: {response.explanation or 'None supplied'}\n\nCandidates:\n{candidate_rows}"
     )
+    if hypothesis:
+        prompt = f"{prompt}\n\nRetrieval hypothesis: {hypothesis}"
     raw_response = complete(prompt, temperature=0.0, reasoning_effort="medium")
     try:
         result = json.loads(raw_response)

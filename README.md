@@ -6,7 +6,7 @@ ClassLens takes a class's responses to an Algebra-1 diagnostic quiz and maps eac
 
 Built with **Codex** and **GPT-5.6** for OpenAI Build Week. Track: **Education**.
 
-> Status: all core CLI paths are implemented and locally tested. The held-out diagnosis benchmark is measured; rule-validation and factory rates are early calibrations that need expansion.
+> Status: all core CLI paths are implemented and locally tested. Retrieval has completed its first held-out calibration; rule-validation and factory rates are early calibrations that need expansion.
 
 ## Why
 Algebra 1 is the gatekeeper course, and teachers run the same daily loop — teach, quick-check, reteach — but cannot turn 150 exit-ticket responses into "what does this class actually misunderstand, and what do I reteach tomorrow" in a 20-minute prep. They see scores, not causes. ClassLens surfaces the causes, writes the reteach, and verifies the recheck questions actually target the diagnosed misconceptions.
@@ -24,12 +24,12 @@ Algebra 1 is the gatekeeper course, and teachers run the same daily loop — tea
 
 ## Measured results
 On a held-out split of official Eedi question–wrong-answer–misconception pairs:
-- Diagnosis accuracy@1 / @3: **8.0% / 20.0%** (local embedding retrieval) -> **30.7% / 40.0%** (GPT-5.6 rerank/verify): **+22.7 percentage points at @1**. Fixed 75-item held-out Eedi slice, seed 47, GPT-5.6 Luna, measured 2026-07-15.
+- Retrieval calibration, fixed 75-item held-out Eedi slice, seed 47, measured 2026-07-15: **6.7% / 13.3%** accuracy@1/@3 for BAAI BGE-base local retrieval; **29.3% / 40.0%** for the same 25-candidate pool plus GPT-5.6 Luna rerank (**+22.7 points @1**); and **29.3% / 48.0%** for cached GPT-5.6 hypothesis retrieval plus rerank. Local recall@25 is **50.7%** without the hypothesis and **60.0%** with reciprocal-rank fusion. BGE-base won the model comparison on recall@25 versus GTE-base (**50.7% vs 41.3%**, same seeded slice). The hypothesis arm improves coverage and @3, but did not yet improve @1; Phase 2 will report the full held-out result with confidence intervals.
 - Executable-misconception distractor-reproduction rate: **8.3% (1/12)** on the first real-Eedi extraction calibration. This proves the measurement path, but needs a larger run before interpretation as a stable quality estimate.
 - Factory round-trip acceptance rate: **100% (1/1)** for the first verified order-of-operations item. More attempts are needed for a stable rate and visible rejections.
 
 ## How GPT-5.6 is used
-The retrieval-only baseline is local and never calls an API. GPT-5.6 reranks and verifies the small candidate set against each specific question and wrong answer; the held-out benchmark measures the resulting lift. Later runtime roles are structured stem extraction, factory-item generation, reteach generation, class summaries, and broken-question detection. Calls are cached by model, prompt, and reasoning effort; GPT-5.6 reasoning models do not accept a temperature parameter, so deterministic roles use its fixed default behavior. The default runtime model is `gpt-5.6-luna` for cost-disciplined batch diagnosis; `gpt-5.6-terra` is reserved for a small final comparison or difficult verification cases.
+The retrieval-only baseline is local and never calls an API. GPT-5.6 first writes one cached misconception hypothesis for the hypothesis arm, then reranks and verifies the fixed local candidate pool against each specific question and wrong answer; the held-out benchmark measures all three arms. Later runtime roles are structured stem extraction, factory-item generation, reteach generation, class summaries, and broken-question detection. Calls are cached by model, prompt, and reasoning effort; GPT-5.6 reasoning models do not accept a temperature parameter, so deterministic roles use its fixed default behavior. The default runtime model is `gpt-5.6-luna` for cost-disciplined batch diagnosis; `gpt-5.6-terra` is reserved for a small final comparison or difficult verification cases.
 
 ## How Codex was used
 Running dev-log (required by the hackathon):
@@ -43,6 +43,7 @@ Running dev-log (required by the hackathon):
 - 2026-07-15 — The first 12-item real-Eedi rule-validation calibration cost $0.0226 on GPT-5.6 Luna. Codex fixed the validator to compare symbolic equivalents (for example, `1/4` and `3/12`) rather than raw strings; the cached rerun measured 1/12 (8.3%). This is calibration only, not a headline metric.
 - 2026-07-15 — Codex corrected teacher-export handling: option letters such as `B` are now resolved to their actual answer text before retrieval and GPT-5.6 diagnosis. This prevents meaningless letter-only diagnoses in standard multiple-choice CSV exports.
 - 2026-07-15 — Codex measured the non-decorative GPT-5.6 contribution on a fixed 75-item held-out Eedi slice: local retrieval reached 8.0% accuracy@1 and GPT-5.6 reranking reached 30.7%, a +22.7-point lift. The local conservative token ledger reported $0.3134 total tracked build spend at this checkpoint.
+- 2026-07-15 — Codex completed Phase 1 retrieval calibration: it compared free local BGE-base and GTE-base embeddings on the same seeded held-out Eedi slice, selected BGE-base for its higher recall@25 (50.7% versus 41.3%), raised the shared candidate pool to 25, and added a cached GPT-5.6 misconception-hypothesis arm with reciprocal-rank fusion. The three-arm n=75 result is 6.7% -> 29.3% -> 29.3% at @1 and 13.3% -> 40.0% -> 48.0% at @3; hypothesis recall@25 is 60.0%. A bounded high-effort and top-three-selector calibration did not improve top-1 and was discarded. Local tracked runtime spend is $1.6209 at this checkpoint; the OpenAI dashboard remains authoritative.
 
 ## Setup
 ```

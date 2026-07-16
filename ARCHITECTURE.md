@@ -12,7 +12,7 @@ CLI in, class report out (HTML + Markdown). All modules live in `src/classlens/`
                           ▼
    ┌── diagnosis engine (reused everywhere) ─────────────────────────┐
    │  for each distinct (question, wrong-answer):                     │
-   │    mapper.py: retrieve top-k candidates → GPT-5.6 rerank/verify  │
+   │    mapper.py: local top-25 candidates → GPT-5.6 rerank/verify   │
    │    verify.py: SymPy correctness (slip vs misconception)          │
    │  → MisconceptionMatch                                            │
    └─────────────────────────────────────────────────────────────────┘
@@ -44,7 +44,7 @@ CLI in, class report out (HTML + Markdown). All modules live in `src/classlens/`
 - `verify.py` — SymPy grounding: for computable items, is the chosen answer actually wrong, and does the error match the candidate misconception? Distinguish careless slip from genuine misconception. Returns `None` when not symbolically checkable.
 - `buggy_rules.py` — **executable misconceptions.** A registry of ~15 buggy Algebra-1 rules, each `apply(expr) -> wrong_result` (SymPy). Examples: negative-not-distributed `-(a+b) -> -a+b`; exponent-over-sum `(a+b)**2 -> a**2+b**2`; add-num-and-denom `a/b + c/d -> (a+c)/(b+d)`; left-to-right `2+3*4 -> 20`. `validate(rule, eedi_items)` -> `RuleValidationResult` with the distractor-reproduction rate (does running the rule on a real Eedi stem labeled with that misconception reproduce the real distractor). Needs GPT-5.6 stem->SymPy extraction (prompt: `prompts/extraction.md`) for items not already machine-readable.
 - `factory.py` — GPT-5.6 generates a stem targeting a misconception (prompt: `prompts/item_gen.md`); SymPy computes the correct answer; `buggy_rules` generates the distractor; then **round-trip verification** calls the diagnosis engine blind on (stem, distractor) — accept iff it maps back to the intended misconception, else reject and regenerate (bounded retries). `FactoryResult` logs accepted/rejected + acceptance rate.
-- `benchmark.py` — evaluate the diagnosis engine on a **held-out** Eedi split: accuracy@1 and @3, for embedding-only retrieval vs +GPT-5.6-rerank. Emits `BenchmarkResult` + a `.jsonl` of per-item outcomes. This is the "GPT-5.6 is non-decorative" proof.
+- `benchmark.py` — evaluate the diagnosis engine on a **held-out** Eedi split: accuracy@1/@3 and recall@25 for three arms—embedding-only retrieval, GPT-5.6 rerank, and cached GPT-5.6 hypothesis plus rerank. Emits `BenchmarkResult` + a `.jsonl` of per-item outcomes. This is the "GPT-5.6 is non-decorative" proof.
 - `profile.py` — aggregate matches into a `ClassProfile`: misconceptions ranked by prevalence, affected-student lists, per-question breakdown.
 - `broken_questions.py` — flag items whose wrong answers cluster on valid/ambiguous reasoning rather than a misconception. GPT-5.6 + the match distribution. Cut-first target: degrade to a heuristic if behind.
 - `reteach.py` — GPT-5.6 generates the `ReteachPlan` for the top misconception(s): worked example, the counterexample that breaks it, 3 targeted practice problems, and a recheck item **drawn from the verified factory** (pre-verified). Editable Markdown.
@@ -52,7 +52,7 @@ CLI in, class report out (HTML + Markdown). All modules live in `src/classlens/`
 - `cli.py` — argparse entry (`python -m classlens ...`): `diagnose`, `bench`, `factory`, `validate-rules`. `--limit N`, `--dry-run`, `--seed`, `--out`.
 
 ## Retrieval design
-Local embeddings (e.g. `sentence-transformers` `all-MiniLM-L6-v2`) over the ~2,500 Eedi misconception strings -> cached `.npy`. Cosine top-k via numpy or scikit-learn `NearestNeighbors`. No API cost for retrieval. GPT-5.6 only reranks the small candidate set.
+BAAI `bge-base-en-v1.5` local embeddings over the ~2,500 Eedi misconception strings -> a model-keyed cached `.npy`. Its required query instruction is applied to searches, not the taxonomy corpus. Cosine top-25 retrieval uses numpy. The hypothesis arm has GPT-5.6 write one taxonomy-style misconception sentence, embeds it locally, and fuses its rank list with the raw-query list using reciprocal-rank fusion. No API cost is spent on embeddings; GPT-5.6 only hypothesizes and reranks the small candidate pool.
 
 ## Where GPT-5.6 is called (keep minimal + cached)
 1. `mapper` rerank/verify — per distinct (question, wrong-answer) pair.

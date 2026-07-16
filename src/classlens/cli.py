@@ -122,20 +122,29 @@ def _load_benchmark() -> BenchmarkResult | None:
 
 def cmd_bench(args: argparse.Namespace) -> int:
     _seed_everything(args.seed)
-    taxonomy = Taxonomy.load(Path("data/misconception_mapping.csv"))
-    estimated_calls = min(args.limit, 300) if args.limit is not None else 300
-    print(f"Estimated GPT-5.6 rerank calls: up to {estimated_calls}; cached matches cost $0 on rerun.")
+    taxonomy = Taxonomy.load(
+        Path("data/misconception_mapping.csv"), embedding_model=args.embedding_model
+    )
+    n_items = min(args.limit, 878) if args.limit is not None else 878
+    estimated_calls = 0 if args.dry_run else n_items * (3 if args.hypothesis else 1)
+    print(
+        f"Embedding model: {args.embedding_model}; candidate pool: 25. "
+        f"Estimated GPT-5.6 calls: up to {estimated_calls} (rerank + hypothesis + hypothesis rerank per item); "
+        "cached matches cost $0 on rerun."
+    )
     result = run_benchmark(
         args.split,
         taxonomy,
         limit=args.limit,
         seed=args.seed,
         use_rerank=not args.dry_run,
+        use_hypothesis=not args.dry_run and args.hypothesis,
         rows_out=Path("data/benchmark_rows.jsonl"),
     )
-    Path("data/benchmark_summary.json").write_text(
-        json.dumps(asdict(result), indent=2), encoding="utf-8"
-    )
+    if not args.dry_run:
+        Path("data/benchmark_summary.json").write_text(
+            json.dumps(asdict(result), indent=2), encoding="utf-8"
+        )
     print(f"Items: {result.n_items}")
     print(
         "Embedding-only accuracy@1/@3: "
@@ -146,6 +155,17 @@ def cmd_bench(args: argparse.Namespace) -> int:
         f"{result.accuracy_at_1_with_rerank:.1%} / {result.accuracy_at_3_with_rerank:.1%}"
     )
     print(f"GPT-5.6 lift@1: {result.lift_at_1:+.1%}")
+    print(f"Local retrieval recall@25: {result.recall_at_25_embed_only:.1%}")
+    if args.hypothesis and not args.dry_run:
+        print(
+            "GPT-5.6 hypothesis + rerank accuracy@1/@3: "
+            f"{result.accuracy_at_1_with_hypothesis_rerank:.1%} / "
+            f"{result.accuracy_at_3_with_hypothesis_rerank:.1%}"
+        )
+        print(
+            f"Recall@25 local / hypothesis: {result.recall_at_25_embed_only:.1%} / "
+            f"{result.recall_at_25_with_hypothesis:.1%}"
+        )
     return 0
 
 
@@ -245,6 +265,17 @@ def build_parser() -> argparse.ArgumentParser:
     b.add_argument("--limit", type=int, default=None, help="Cap items (cost control).")
     b.add_argument("--dry-run", action="store_true", help="Run retrieval only; no GPT-5.6 calls.")
     b.add_argument("--seed", type=int, default=0, help="Random seed.")
+    b.add_argument(
+        "--embedding-model",
+        default="BAAI/bge-base-en-v1.5",
+        help="Local sentence-transformers model; must be downloaded before use.",
+    )
+    b.add_argument(
+        "--hypothesis",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Enable the cached GPT-5.6 hypothesis-plus-rerank arm.",
+    )
     b.set_defaults(func=cmd_bench)
 
     v = sub.add_parser("validate-rules", help="Distractor-reproduction rate of executable misconceptions.")

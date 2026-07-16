@@ -114,7 +114,17 @@ class BenchmarkResult:
     accuracy_at_3_embed_only: float
     accuracy_at_1_with_rerank: float
     accuracy_at_3_with_rerank: float
+    accuracy_at_1_with_hypothesis_rerank: float = 0.0
+    accuracy_at_3_with_hypothesis_rerank: float = 0.0
+    recall_at_25_embed_only: float = 0.0
+    recall_at_25_with_hypothesis: float = 0.0
+    embedding_model: str = ""
 
     @property
     def lift_at_1(self) -> float:
         return self.accuracy_at_1_with_rerank - self.accuracy_at_1_embed_only
+
+    @property
+    def hypothesis_lift_at_1(self) -> float:
+        """Improvement of the complete hypothesis-plus-rerank arm over local retrieval."""
+        return self.accuracy_at_1_with_hypothesis_rerank - self.accuracy_at_1_embed_only
