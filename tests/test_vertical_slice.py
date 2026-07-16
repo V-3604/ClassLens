@@ -105,6 +105,26 @@ def test_retrieval_only_benchmark(tmp_path: Path) -> None:
     assert result.accuracy_at_1_with_hypothesis_rerank == 0.0
 
 
+def test_benchmark_can_cap_only_the_middle_rerank_arm(tmp_path: Path, monkeypatch: object) -> None:
+    _, _, taxonomy_path = _write_fixture_files(tmp_path)
+    heldout_path = tmp_path / "heldout.jsonl"
+    heldout_path.write_text(
+        '{"question_id":"q1","question_text":"What is 2 + 3 * 4?","correct_answer":"14","wrong_answer":"20","misconception_id":"m1"}\n'
+        '{"question_id":"q2","question_text":"What is 2 + 3 * 4?","correct_answer":"14","wrong_answer":"20","misconception_id":"m1"}\n',
+        encoding="utf-8",
+    )
+    monkeypatch.setattr("classlens.benchmark.hypothesize_misconceptions", lambda *args, **kwargs: ["order operations"])
+    result = run_benchmark(
+        heldout_path,
+        Taxonomy.load(taxonomy_path),
+        rerank_limit=1,
+        use_rerank=True,
+        use_hypothesis=True,
+    )
+    assert result.n_items_rerank == 1
+    assert result.n_items_hypothesis_rerank == 2
+
+
 def test_eedi_preparation_groups_question_pairs(tmp_path: Path) -> None:
     train_path = tmp_path / "train.csv"
     train_path.write_text(

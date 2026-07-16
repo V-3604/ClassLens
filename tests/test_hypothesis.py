@@ -59,3 +59,27 @@ def test_multiple_hypotheses_repair_unescaped_latex(monkeypatch: object) -> None
     hypotheses = hypothesize_misconceptions(response, question, count=3)
 
     assert hypotheses[0] == r"Treats \(3h^2\) as \(3h\)^2."
+
+
+def test_multiple_hypotheses_accepts_a_numbered_fallback(monkeypatch: object) -> None:
+    question = Question("q1", "Evaluate 2 + 3 * 4.", "A", {"A": "14", "B": "20"})
+    response = StudentResponse("s1", "q1", "B")
+    monkeypatch.setattr(
+        "classlens.mapper.complete",
+        lambda *args, **kwargs: "1. Adds before multiplying.\n2. Ignores priority.\n3. Treats multiplication incorrectly.",
+    )
+
+    hypotheses = hypothesize_misconceptions(response, question, count=3)
+
+    assert hypotheses == ["Adds before multiplying.", "Ignores priority.", "Treats multiplication incorrectly."]
+
+
+def test_multiple_hypotheses_caps_an_overfull_model_list(monkeypatch: object) -> None:
+    question = Question("q1", "Evaluate 2 + 3 * 4.", "A", {"A": "14", "B": "20"})
+    response = StudentResponse("s1", "q1", "B")
+    monkeypatch.setattr(
+        "classlens.mapper.complete",
+        lambda *args, **kwargs: '["First.", "Second.", "Third.", "Fourth."]',
+    )
+
+    assert hypothesize_misconceptions(response, question, count=3) == ["First.", "Second.", "Third."]

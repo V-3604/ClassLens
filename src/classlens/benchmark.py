@@ -11,6 +11,8 @@ import json
 import random
 from pathlib import Path
 
+from tqdm.auto import tqdm
+
 from .mapper import hypothesize_misconceptions, map_response, retrieve_candidates
 from .models import BenchmarkResult, Misconception, Question, StudentResponse
 from .taxonomy import Taxonomy
@@ -33,13 +35,14 @@ def run_benchmark(
     use_rerank: bool = True,
     use_hypothesis: bool = True,
     hypothesis_count: int = 1,
+    rerank_limit: int | None = None,
     retrieval_mode: str = "dense",
     candidate_k: int = CANDIDATE_K,
     rows_out: Path | None = None,
 ) -> BenchmarkResult:
     """Measure the local, rerank, and hypothesis-plus-rerank arms on held-out Eedi pairs."""
-    if not use_rerank:
-        use_hypothesis = False
+    if rerank_limit is not None and rerank_limit < 0:
+        raise ValueError("rerank_limit must be non-negative.")
     if candidate_k < CANDIDATE_K:
         raise ValueError(f"candidate_k must be at least {CANDIDATE_K} to measure recall@25.")
     if not heldout_path.exists():
@@ -54,9 +57,11 @@ def run_benchmark(
         raise ValueError(f"Held-out split contains no rows: {heldout_path}")
     outcomes: list[dict[str, object]] = []
     embedding_at_1 = embedding_at_3 = embedding_recall_at_25 = 0
-    rerank_at_1 = rerank_at_3 = 0
+    rerank_at_1 = rerank_at_3 = rerank_embedding_at_1 = 0
     hypothesis_at_1 = hypothesis_at_3 = hypothesis_recall_at_25 = 0
-    for row in rows:
+    rerank_items = 0
+    hypothesis_items = 0
+    for row_index, row in enumerate(tqdm(rows, desc="Benchmark", unit="item")):
         question = Question(
             question_id=str(row["question_id"]),
             text=str(row["question_text"]),
@@ -73,14 +78,18 @@ def run_benchmark(
             response, question, taxonomy, k=candidate_k, retrieval_mode=retrieval_mode
         )
         embedding_ids = [item.misconception_id for item, _ in embedding_candidates]
-        rerank_match = map_response(
-            response,
-            question,
-            taxonomy,
-            use_rerank=use_rerank,
-            candidates=embedding_candidates,
-        )
-        rerank_ids = rerank_match.candidate_ids
+        evaluate_rerank = use_rerank and (rerank_limit is None or row_index < rerank_limit)
+        rerank_ids: list[str] = []
+        if evaluate_rerank:
+            rerank_match = map_response(
+                response,
+                question,
+                taxonomy,
+                use_rerank=True,
+                candidates=embedding_candidates,
+            )
+            rerank_ids = rerank_match.candidate_ids
+            rerank_items += 1
         hypotheses: list[str] = []
         hypothesis_ids: list[str] = []
         hypothesis_rerank_ids: list[str] = []
@@ -99,16 +108,19 @@ def run_benchmark(
                 response,
                 question,
                 taxonomy,
-                use_rerank=use_rerank,
+                use_rerank=True,
                 candidates=hypothesis_candidates,
                 hypothesis="\n".join(hypotheses),
             )
             hypothesis_rerank_ids = hypothesis_match.candidate_ids
+            hypothesis_items += 1
         embedding_at_1 += int(_correct_at(embedding_ids, gold_id, 1))
         embedding_at_3 += int(_correct_at(embedding_ids, gold_id, 3))
         embedding_recall_at_25 += int(_correct_at(embedding_ids, gold_id, CANDIDATE_K))
-        rerank_at_1 += int(_correct_at(rerank_ids, gold_id, 1))
-        rerank_at_3 += int(_correct_at(rerank_ids, gold_id, 3))
+        if evaluate_rerank:
+            rerank_embedding_at_1 += int(_correct_at(embedding_ids, gold_id, 1))
+            rerank_at_1 += int(_correct_at(rerank_ids, gold_id, 1))
+            rerank_at_3 += int(_correct_at(rerank_ids, gold_id, 3))
         if use_hypothesis:
             hypothesis_at_1 += int(_correct_at(hypothesis_rerank_ids, gold_id, 1))
             hypothesis_at_3 += int(_correct_at(hypothesis_rerank_ids, gold_id, 3))
@@ -118,7 +130,11 @@ def run_benchmark(
                 "question_id": question.question_id,
                 "gold_misconception_id": gold_id,
                 "embedding": {"candidate_ids": embedding_ids, "correct_at_1": _correct_at(embedding_ids, gold_id, 1)},
-                "rerank": {"candidate_ids": rerank_ids, "correct_at_1": _correct_at(rerank_ids, gold_id, 1)},
+                "rerank": {
+                    "evaluated": evaluate_rerank,
+                    "candidate_ids": rerank_ids,
+                    "correct_at_1": _correct_at(rerank_ids, gold_id, 1) if evaluate_rerank else None,
+                },
                 "hypotheses": hypotheses,
                 "hypothesis_retrieval": {"candidate_ids": hypothesis_ids, "correct_at_1": _correct_at(hypothesis_ids, gold_id, 1)},
                 "hypothesis_rerank": {"candidate_ids": hypothesis_rerank_ids, "correct_at_1": _correct_at(hypothesis_rerank_ids, gold_id, 1)},
@@ -132,13 +148,22 @@ def run_benchmark(
         n_items=total,
         accuracy_at_1_embed_only=embedding_at_1 / total,
         accuracy_at_3_embed_only=embedding_at_3 / total,
-        accuracy_at_1_with_rerank=rerank_at_1 / total,
-        accuracy_at_3_with_rerank=rerank_at_3 / total,
-        accuracy_at_1_with_hypothesis_rerank=hypothesis_at_1 / total if use_hypothesis else 0.0,
-        accuracy_at_3_with_hypothesis_rerank=hypothesis_at_3 / total if use_hypothesis else 0.0,
+        accuracy_at_1_with_rerank=rerank_at_1 / rerank_items if rerank_items else 0.0,
+        accuracy_at_3_with_rerank=rerank_at_3 / rerank_items if rerank_items else 0.0,
+        accuracy_at_1_with_hypothesis_rerank=hypothesis_at_1 / hypothesis_items if hypothesis_items else 0.0,
+        accuracy_at_3_with_hypothesis_rerank=hypothesis_at_3 / hypothesis_items if hypothesis_items else 0.0,
         recall_at_25_embed_only=embedding_recall_at_25 / total,
         recall_at_25_with_hypothesis=hypothesis_recall_at_25 / total if use_hypothesis else 0.0,
         embedding_model=taxonomy.embedding_model_name,
+        n_items_rerank=rerank_items,
+        n_items_hypothesis_rerank=hypothesis_items,
+        correct_at_1_embed_only=embedding_at_1,
+        correct_at_3_embed_only=embedding_at_3,
+        correct_at_1_embed_for_rerank=rerank_embedding_at_1,
+        correct_at_1_with_rerank=rerank_at_1,
+        correct_at_3_with_rerank=rerank_at_3,
+        correct_at_1_with_hypothesis_rerank=hypothesis_at_1,
+        correct_at_3_with_hypothesis_rerank=hypothesis_at_3,
     )
 
 

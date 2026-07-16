@@ -22,17 +22,18 @@ from dataclasses import asdict
 from pathlib import Path
 
 from .buggy_rules import registry, validate
-from .broken_questions import flag_broken, verify_broken_flag
+from .broken_questions import fallback_review_flag, flag_broken, verify_broken_flag
 from .costs import summarize_usage
 from .eedi_extraction import extract_item
 from .factory import generate_items
 from .ingest import load_questions, load_responses
 from .benchmark import run_benchmark, run_retrieval_ablation
 from .mapper import map_responses
-from .models import BenchmarkResult
+from .models import BenchmarkResult, Misconception, ReteachPlan
 from .profile import build_profile
 from .report import render_report
 from .reteach import generate_reteach
+from .statistics import conservative_lift_interval, wilson_interval
 from .taxonomy import Taxonomy
 
 
@@ -70,7 +71,7 @@ def cmd_diagnose(args: argparse.Namespace) -> int:
         f"Estimated GPT-5.6 calls: up to {estimated_calls} reranks plus one reteach and any "
         "candidate broken-question reviews; cached matches cost $0 on rerun."
     )
-    matches = map_responses(responses, questions, taxonomy, use_rerank=True)
+    matches = map_responses(responses, questions, taxonomy, use_rerank=not args.local_only)
     n_students = len({response.student_id for response in responses})
     profile = build_profile(matches, n_students)
     candidate_flags = [
@@ -83,17 +84,35 @@ def cmd_diagnose(args: argparse.Namespace) -> int:
         for question, candidate in candidate_flags
         if (confirmed := verify_broken_flag(question, profile.per_question[question.question_id], candidate)) is not None
     ]
-    reteach = [generate_reteach(profile.ranked_misconceptions[0][0])] if profile.ranked_misconceptions else []
+    if not confirmed_flags:
+        fallback = fallback_review_flag(questions, profile.per_question)
+        if fallback is not None:
+            confirmed_flags = [fallback]
+    recheck_quiz = _load_recheck_quiz()
+    verified_recheck = _first_verified_recheck()
+    reteach = []
+    if profile.ranked_misconceptions:
+        top_misconception = profile.ranked_misconceptions[0][0]
+        if args.local_only:
+            reteach = [_offline_reteach(top_misconception, verified_recheck)]
+        else:
+            reteach = [generate_reteach(top_misconception, recheck_item=verified_recheck)]
     render_report(
         profile=profile,
         reteach=reteach,
-        recheck_quiz_md=_load_recheck_quiz(),
+        recheck_quiz_md=recheck_quiz,
         benchmark=_load_benchmark(),
         out_html=args.out,
         broken_questions=confirmed_flags,
+        questions=questions,
+        misconceptions={item.misconception_id: item for item in taxonomy.misconceptions},
+        local_only=args.local_only,
     )
     print(f"Wrote {args.out} and {args.out.with_suffix('.md')} for {n_students} students.")
-    print("Diagnosis includes GPT-5.6 rerank/verify, symbolic grounding, review flags, and one reteach plan.")
+    if args.local_only:
+        print("Local-only report mode: no GPT-5.6 calls were made; benchmark metrics remain measured separately.")
+    else:
+        print("Diagnosis includes GPT-5.6 rerank/verify, symbolic grounding, review flags, and one reteach plan.")
     return 0
 
 
@@ -112,6 +131,41 @@ def _load_recheck_quiz() -> str:
     )
 
 
+def _first_verified_recheck() -> str:
+    """Return one real blind-verified factory item for the reteach plan."""
+    path = Path("data/factory_items.jsonl")
+    if not path.exists():
+        return "No verified factory item is available yet."
+    for line in path.read_text(encoding="utf-8").splitlines():
+        item = json.loads(line)
+        if item.get("verified"):
+            return (
+                f"{item['stem']} Correct answer: {item['correct_answer']}. "
+                f"Diagnostic distractor: {item['distractor']}."
+            )
+    return "No verified factory item is available yet."
+
+
+def _offline_reteach(misconception: Misconception, recheck_item: str) -> ReteachPlan:
+    """Provide a clearly editable local scaffold when rendering a no-key sample artifact."""
+    return ReteachPlan(
+        misconception=misconception,
+        worked_example=(
+            "Start with one teacher-selected example that makes the named misconception visible. "
+            "Ask learners to annotate each operation before calculating."
+        ),
+        counterexample=(
+            "Contrast the tempting incorrect move with a value or representation that shows why it changes the result."
+        ),
+        practice_problems=[
+            "Name the operation or feature that matters before solving.",
+            "Solve a parallel item and explain why the tempting shortcut fails.",
+            "Create a check that would catch this misconception.",
+        ],
+        recheck_item=recheck_item,
+    )
+
+
 def _load_benchmark() -> BenchmarkResult | None:
     """Load the most recent real benchmark for the teacher-facing report."""
     path = Path("data/benchmark_summary.json")
@@ -126,11 +180,13 @@ def cmd_bench(args: argparse.Namespace) -> int:
         Path("data/misconception_mapping.csv"), embedding_model=args.embedding_model
     )
     n_items = min(args.limit, 878) if args.limit is not None else 878
-    estimated_calls = 0 if args.dry_run else n_items * (3 if args.hypothesis else 1)
+    rerank_items = min(n_items, args.rerank_limit) if args.rerank_limit is not None else n_items
+    estimated_calls = 0 if args.dry_run else rerank_items + (n_items * 2 if args.hypothesis else 0)
     print(
         f"Embedding model: {args.embedding_model}; retrieval: {args.retrieval_mode}; "
         f"candidate pool: {args.candidate_k}. "
-        f"Estimated GPT-5.6 calls: up to {estimated_calls} (rerank + hypothesis + hypothesis rerank per item); "
+        f"Estimated GPT-5.6 calls: up to {estimated_calls} (ordinary rerank: {rerank_items}; "
+        "hypothesis generation + hypothesis rerank for each item); "
         "cached matches cost $0 on rerun."
     )
     result = run_benchmark(
@@ -141,6 +197,7 @@ def cmd_bench(args: argparse.Namespace) -> int:
         use_rerank=not args.dry_run,
         use_hypothesis=not args.dry_run and args.hypothesis,
         hypothesis_count=args.hypothesis_count,
+        rerank_limit=args.rerank_limit,
         retrieval_mode=args.retrieval_mode,
         candidate_k=args.candidate_k,
         rows_out=Path("data/benchmark_rows.jsonl"),
@@ -150,21 +207,44 @@ def cmd_bench(args: argparse.Namespace) -> int:
             json.dumps(asdict(result), indent=2), encoding="utf-8"
         )
     print(f"Items: {result.n_items}")
+    embed_ci = wilson_interval(result.correct_at_1_embed_only, result.n_items)
     print(
         "Embedding-only accuracy@1/@3: "
-        f"{result.accuracy_at_1_embed_only:.1%} / {result.accuracy_at_3_embed_only:.1%}"
+        f"{result.accuracy_at_1_embed_only:.1%} / {result.accuracy_at_3_embed_only:.1%} "
+        f"(@1 95% CI {embed_ci[0]:.1%}–{embed_ci[1]:.1%}; n={result.n_items})"
     )
-    print(
-        "GPT-5.6 rerank accuracy@1/@3: "
-        f"{result.accuracy_at_1_with_rerank:.1%} / {result.accuracy_at_3_with_rerank:.1%}"
-    )
-    print(f"GPT-5.6 lift@1: {result.lift_at_1:+.1%}")
+    if result.n_items_rerank:
+        rerank_ci = wilson_interval(result.correct_at_1_with_rerank, result.n_items_rerank)
+        rerank_lift_ci = conservative_lift_interval(
+            result.correct_at_1_with_rerank,
+            result.correct_at_1_embed_for_rerank,
+            result.n_items_rerank,
+        )
+        print(
+            "GPT-5.6 rerank accuracy@1/@3: "
+            f"{result.accuracy_at_1_with_rerank:.1%} / {result.accuracy_at_3_with_rerank:.1%} "
+            f"(@1 95% CI {rerank_ci[0]:.1%}–{rerank_ci[1]:.1%}; n={result.n_items_rerank})"
+        )
+        print(f"GPT-5.6 rerank lift@1: {result.lift_at_1:+.1%} (conservative 95% CI {rerank_lift_ci[0]:+.1%}–{rerank_lift_ci[1]:+.1%})")
     print(f"Local retrieval recall@25: {result.recall_at_25_embed_only:.1%}")
     if args.hypothesis and not args.dry_run:
+        hypothesis_ci = wilson_interval(
+            result.correct_at_1_with_hypothesis_rerank, result.n_items_hypothesis_rerank
+        )
+        hypothesis_lift_ci = conservative_lift_interval(
+            result.correct_at_1_with_hypothesis_rerank,
+            result.correct_at_1_embed_only,
+            result.n_items_hypothesis_rerank,
+        )
         print(
             "GPT-5.6 hypothesis + rerank accuracy@1/@3: "
             f"{result.accuracy_at_1_with_hypothesis_rerank:.1%} / "
-            f"{result.accuracy_at_3_with_hypothesis_rerank:.1%}"
+            f"{result.accuracy_at_3_with_hypothesis_rerank:.1%} "
+            f"(@1 95% CI {hypothesis_ci[0]:.1%}–{hypothesis_ci[1]:.1%}; n={result.n_items_hypothesis_rerank})"
+        )
+        print(
+            f"GPT-5.6 hypothesis lift@1: {result.hypothesis_lift_at_1:+.1%} "
+            f"(conservative 95% CI {hypothesis_lift_ci[0]:+.1%}–{hypothesis_lift_ci[1]:+.1%})"
         )
         print(
             f"Recall@25 local / hypothesis: {result.recall_at_25_embed_only:.1%} / "
@@ -311,6 +391,11 @@ def build_parser() -> argparse.ArgumentParser:
     d.add_argument("--out", type=Path, default=Path("report.html"), help="Output HTML report.")
     d.add_argument("--limit", type=int, default=None, help="Cap responses processed (cost control).")
     d.add_argument("--dry-run", action="store_true", help="Parse and plan without calling GPT-5.6.")
+    d.add_argument(
+        "--local-only",
+        action="store_true",
+        help="Render from local retrieval only; useful for an offline illustrative sample, not a GPT diagnosis run.",
+    )
     d.add_argument("--seed", type=int, default=0, help="Random seed.")
     d.set_defaults(func=cmd_diagnose)
 
@@ -349,6 +434,12 @@ def build_parser() -> argparse.ArgumentParser:
         choices=(1, 3),
         default=3,
         help="Number of cached GPT-5.6 retrieval hypotheses in the hypothesis arm.",
+    )
+    b.add_argument(
+        "--rerank-limit",
+        type=int,
+        default=None,
+        help="Cap the ordinary rerank arm while evaluating the hypothesis arm on all selected items.",
     )
     b.set_defaults(func=cmd_bench)
 

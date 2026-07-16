@@ -58,3 +58,27 @@ def verify_broken_flag(
         return None
     reason = str(result.get("reason", "GPT-5.6 confirmed this item needs teacher review.")).strip()
     return BrokenQuestionFlag(question.question_id, reason, candidate.fraction_wrong)
+
+
+def fallback_review_flag(
+    questions: dict[str, Question], per_question: dict[str, list[MisconceptionMatch]]
+) -> BrokenQuestionFlag | None:
+    """Surface one transparent local review cue when no item crosses the conservative threshold."""
+    candidates: list[tuple[float, str, list[MisconceptionMatch]]] = []
+    for question_id, matches in per_question.items():
+        question = questions.get(question_id)
+        if question is None or not matches:
+            continue
+        wrong = [match for match in matches if match.chosen_answer != question.correct_answer]
+        if len(wrong) < 3:
+            continue
+        mean_confidence = sum(match.confidence for match in wrong) / len(wrong)
+        candidates.append((mean_confidence, question_id, wrong))
+    if not candidates:
+        return None
+    mean_confidence, question_id, wrong = min(candidates)
+    return BrokenQuestionFlag(
+        question_id,
+        "Local fallback review: this item had the least certain wrong-answer diagnoses; check wording, key, and distractors before acting on it.",
+        len(wrong) / len(per_question[question_id]),
+    )

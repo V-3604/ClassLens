@@ -67,9 +67,11 @@ def hypothesize_misconceptions(
         try:
             hypotheses = json.loads(repaired_response)
         except json.JSONDecodeError as repaired_error:
-            raise RuntimeError("GPT-5.6 multi-hypothesis response was not valid JSON.") from repaired_error
-    if not isinstance(hypotheses, list) or len(hypotheses) != count:
-        raise RuntimeError(f"GPT-5.6 must return exactly {count} hypotheses.")
+            hypotheses = _parse_hypothesis_list_fallback(raw_response)
+            if hypotheses is None:
+                raise RuntimeError("GPT-5.6 multi-hypothesis response was not valid JSON.") from repaired_error
+    if not isinstance(hypotheses, list):
+        raise RuntimeError("GPT-5.6 multi-hypothesis response must contain a list.")
     normalized = [
         str(hypothesis)
         .replace("\t", r"\t")
@@ -78,9 +80,21 @@ def hypothesize_misconceptions(
         .strip()
         for hypothesis in hypotheses
     ]
-    if any(not hypothesis for hypothesis in normalized) or len(set(normalized)) != count:
-        raise RuntimeError("GPT-5.6 returned an empty or duplicate misconception hypothesis.")
-    return normalized
+    distinct = list(dict.fromkeys(hypothesis for hypothesis in normalized if hypothesis))
+    if not distinct:
+        raise RuntimeError("GPT-5.6 returned no usable misconception hypothesis.")
+    return distinct[:count]
+
+
+def _parse_hypothesis_list_fallback(raw_response: str) -> list[str] | None:
+    """Recover a numbered or bulleted model list when its JSON wrapper is malformed."""
+    without_fences = re.sub(r"```(?:json)?|```", "", raw_response, flags=re.IGNORECASE).strip()
+    lines = [
+        re.sub(r"^\s*(?:[-*]|\d+[.)])\s*", "", line).strip().strip('"')
+        for line in without_fences.splitlines()
+    ]
+    hypotheses = [line for line in lines if line]
+    return hypotheses if hypotheses else None
 
 
 def map_response(

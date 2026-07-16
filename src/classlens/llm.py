@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -55,9 +56,14 @@ def complete(
     if cache_path.exists():
         cached = json.loads(cache_path.read_text(encoding="utf-8"))
         return str(cached["output_text"])
+    if os.environ.get("CLASSLENS_OFFLINE") == "1":
+        raise RuntimeError(
+            "A required GPT-5.6 response is absent from the local cache while CLASSLENS_OFFLINE=1. "
+            "Run this command once with API access, then commit the resulting sample artifact."
+        )
     try:
         from dotenv import load_dotenv
-        from openai import OpenAI, RateLimitError
+        from openai import APIConnectionError, OpenAI, RateLimitError
     except ImportError as error:
         raise RuntimeError(
             "OpenAI dependencies are not installed. Run `python -m pip install -r requirements.txt`."
@@ -75,21 +81,30 @@ def complete(
         "reasoning": {"effort": reasoning_effort},
     }
     # GPT-5.6 reasoning models reject the temperature parameter. The prompt, reasoning
-    # effort, model, and split seed are still fixed and form part of the disk-cache key.
+    # effort, model, and split seed are still fixed and form part of the local-cache key.
     if temperature != 0.0:
         raise ValueError("GPT-5.6 does not support temperature; use the deterministic default 0.0.")
     if system:
         request["instructions"] = system
-    try:
-        response = client.responses.create(**request)
-    except RateLimitError as error:
-        if getattr(error, "code", None) == "insufficient_quota":
-            raise RuntimeError(
-                "OpenAI API quota is exhausted or unavailable for this key. Check the credit "
-                "balance and project spend limit in platform.openai.com before rerunning. No "
-                "additional ClassLens calls should be made until that is resolved."
-            ) from error
-        raise
+    response: Any | None = None
+    for attempt in range(3):
+        try:
+            response = client.responses.create(**request)
+            break
+        except RateLimitError as error:
+            if getattr(error, "code", None) == "insufficient_quota":
+                raise RuntimeError(
+                    "OpenAI API quota is exhausted or unavailable for this key. Check the credit "
+                    "balance and project spend limit in platform.openai.com before rerunning. No "
+                    "additional ClassLens calls should be made until that is resolved."
+                ) from error
+            raise
+        except APIConnectionError:
+            if attempt == 2:
+                raise
+            time.sleep(2 * (attempt + 1))
+    if response is None:
+        raise RuntimeError("GPT-5.6 request did not produce a response after retries.")
     output_text = response.output_text
     if not output_text:
         raise RuntimeError("GPT-5.6 returned no text output; inspect the cached request and retry.")

@@ -129,6 +129,15 @@ class BenchmarkResult:
     recall_at_25_embed_only: float = 0.0
     recall_at_25_with_hypothesis: float = 0.0
     embedding_model: str = ""
+    n_items_rerank: int = 0
+    n_items_hypothesis_rerank: int = 0
+    correct_at_1_embed_only: int = 0
+    correct_at_3_embed_only: int = 0
+    correct_at_1_embed_for_rerank: int = 0
+    correct_at_1_with_rerank: int = 0
+    correct_at_3_with_rerank: int = 0
+    correct_at_1_with_hypothesis_rerank: int = 0
+    correct_at_3_with_hypothesis_rerank: int = 0
 
     @property
     def lift_at_1(self) -> float:
