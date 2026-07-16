@@ -12,7 +12,7 @@ CLI in, class report out (HTML + Markdown). All modules live in `src/classlens/`
                           ▼
    ┌── diagnosis engine (reused everywhere) ─────────────────────────┐
    │  for each distinct (question, wrong-answer):                     │
-   │    mapper.py: local top-25 candidates → GPT-5.6 rerank/verify   │
+   │    mapper.py: hybrid local top-25 candidates → GPT-5.6 rerank   │
    │    verify.py: SymPy correctness (slip vs misconception)          │
    │  → MisconceptionMatch                                            │
    └─────────────────────────────────────────────────────────────────┘
@@ -52,7 +52,7 @@ CLI in, class report out (HTML + Markdown). All modules live in `src/classlens/`
 - `cli.py` — argparse entry (`python -m classlens ...`): `diagnose`, `bench`, `factory`, `validate-rules`. `--limit N`, `--dry-run`, `--seed`, `--out`.
 
 ## Retrieval design
-BAAI `bge-base-en-v1.5` local embeddings over the ~2,500 Eedi misconception strings -> a model-keyed cached `.npy`. Its required query instruction is applied to searches, not the taxonomy corpus. Cosine top-25 retrieval uses numpy. The hypothesis arm has GPT-5.6 write one taxonomy-style misconception sentence, embeds it locally, and fuses its rank list with the raw-query list using reciprocal-rank fusion. No API cost is spent on embeddings; GPT-5.6 only hypothesizes and reranks the small candidate pool.
+BAAI `bge-large-en-v1.5` local embeddings over the ~2,500 Eedi misconception strings -> a model-keyed cached `.npy`. Its required query instruction is applied to searches, not the taxonomy corpus. A free TF-IDF lexical index retrieves exact misconception terminology; dense and lexical rank lists are fused with reciprocal-rank fusion into a 25-label pool. The selected hypothesis arm has GPT-5.6 write three distinct taxonomy-style misconception sentences, embeds each locally, and fuses their rank lists with the raw-query hybrid pool. No API cost is spent on embeddings; GPT-5.6 only hypothesizes and reranks the small candidate pool.
 
 ## Where GPT-5.6 is called (keep minimal + cached)
 1. `mapper` rerank/verify — per distinct (question, wrong-answer) pair.

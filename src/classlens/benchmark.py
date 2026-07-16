@@ -11,7 +11,7 @@ import json
 import random
 from pathlib import Path
 
-from .mapper import hypothesize_misconception, map_response, retrieve_candidates
+from .mapper import hypothesize_misconceptions, map_response, retrieve_candidates
 from .models import BenchmarkResult, Misconception, Question, StudentResponse
 from .taxonomy import Taxonomy
 
@@ -32,11 +32,16 @@ def run_benchmark(
     seed: int = 0,
     use_rerank: bool = True,
     use_hypothesis: bool = True,
+    hypothesis_count: int = 1,
+    retrieval_mode: str = "dense",
+    candidate_k: int = CANDIDATE_K,
     rows_out: Path | None = None,
 ) -> BenchmarkResult:
     """Measure the local, rerank, and hypothesis-plus-rerank arms on held-out Eedi pairs."""
     if not use_rerank:
         use_hypothesis = False
+    if candidate_k < CANDIDATE_K:
+        raise ValueError(f"candidate_k must be at least {CANDIDATE_K} to measure recall@25.")
     if not heldout_path.exists():
         raise FileNotFoundError(
             f"Held-out split not found at {heldout_path}. Build it from Eedi data as documented in data/README.md."
@@ -65,7 +70,7 @@ def run_benchmark(
         )
         gold_id = str(row["misconception_id"])
         embedding_candidates: list[tuple[Misconception, float]] = retrieve_candidates(
-            response, question, taxonomy, k=CANDIDATE_K
+            response, question, taxonomy, k=candidate_k, retrieval_mode=retrieval_mode
         )
         embedding_ids = [item.misconception_id for item, _ in embedding_candidates]
         rerank_match = map_response(
@@ -76,13 +81,18 @@ def run_benchmark(
             candidates=embedding_candidates,
         )
         rerank_ids = rerank_match.candidate_ids
-        hypothesis = ""
+        hypotheses: list[str] = []
         hypothesis_ids: list[str] = []
         hypothesis_rerank_ids: list[str] = []
         if use_hypothesis:
-            hypothesis = hypothesize_misconception(response, question)
+            hypotheses = hypothesize_misconceptions(response, question, count=hypothesis_count)
             hypothesis_candidates = retrieve_candidates(
-                response, question, taxonomy, k=CANDIDATE_K, hypothesis=hypothesis
+                response,
+                question,
+                taxonomy,
+                k=candidate_k,
+                hypotheses=hypotheses,
+                retrieval_mode=retrieval_mode,
             )
             hypothesis_ids = [item.misconception_id for item, _ in hypothesis_candidates]
             hypothesis_match = map_response(
@@ -91,7 +101,7 @@ def run_benchmark(
                 taxonomy,
                 use_rerank=use_rerank,
                 candidates=hypothesis_candidates,
-                hypothesis=hypothesis,
+                hypothesis="\n".join(hypotheses),
             )
             hypothesis_rerank_ids = hypothesis_match.candidate_ids
         embedding_at_1 += int(_correct_at(embedding_ids, gold_id, 1))
@@ -109,7 +119,7 @@ def run_benchmark(
                 "gold_misconception_id": gold_id,
                 "embedding": {"candidate_ids": embedding_ids, "correct_at_1": _correct_at(embedding_ids, gold_id, 1)},
                 "rerank": {"candidate_ids": rerank_ids, "correct_at_1": _correct_at(rerank_ids, gold_id, 1)},
-                "hypothesis": hypothesis,
+                "hypotheses": hypotheses,
                 "hypothesis_retrieval": {"candidate_ids": hypothesis_ids, "correct_at_1": _correct_at(hypothesis_ids, gold_id, 1)},
                 "hypothesis_rerank": {"candidate_ids": hypothesis_rerank_ids, "correct_at_1": _correct_at(hypothesis_rerank_ids, gold_id, 1)},
             }
@@ -130,3 +140,69 @@ def run_benchmark(
         recall_at_25_with_hypothesis=hypothesis_recall_at_25 / total if use_hypothesis else 0.0,
         embedding_model=taxonomy.embedding_model_name,
     )
+
+
+def run_retrieval_ablation(
+    heldout_path: Path,
+    taxonomy: Taxonomy,
+    *,
+    limit: int | None = None,
+    seed: int = 0,
+    candidate_k: int = CANDIDATE_K,
+    hypothesis_count: int | None = None,
+) -> dict[str, float]:
+    """Measure free dense, lexical, and fused recall, with an optional cached hypothesis arm."""
+    if candidate_k < CANDIDATE_K:
+        raise ValueError(f"candidate_k must be at least {CANDIDATE_K} to measure recall@25.")
+    if not heldout_path.exists():
+        raise FileNotFoundError(
+            f"Held-out split not found at {heldout_path}. Build it from Eedi data as documented in data/README.md."
+        )
+    rows = [json.loads(line) for line in heldout_path.read_text(encoding="utf-8").splitlines() if line]
+    random.Random(seed).shuffle(rows)
+    if limit is not None:
+        rows = rows[:limit]
+    if not rows:
+        raise ValueError(f"Held-out split contains no rows: {heldout_path}")
+    correct = {"dense": 0, "lexical": 0, "fused": 0, "fused_hypothesis": 0}
+    for row in rows:
+        question = Question(
+            question_id=str(row["question_id"]),
+            text=str(row["question_text"]),
+            correct_answer=str(row["correct_answer"]),
+        )
+        response = StudentResponse(
+            student_id=str(row.get("student_id", "heldout")),
+            question_id=question.question_id,
+            chosen_answer=str(row["wrong_answer"]),
+            explanation=str(row["explanation"]) if row.get("explanation") else None,
+        )
+        gold_id = str(row["misconception_id"])
+        for mode in ("dense", "lexical", "hybrid"):
+            candidates = retrieve_candidates(
+                response, question, taxonomy, k=candidate_k, retrieval_mode=mode
+            )
+            key = "fused" if mode == "hybrid" else mode
+            correct[key] += int(_correct_at([item.misconception_id for item, _ in candidates], gold_id, CANDIDATE_K))
+        if hypothesis_count is not None:
+            hypotheses = hypothesize_misconceptions(response, question, count=hypothesis_count)
+            candidates = retrieve_candidates(
+                response,
+                question,
+                taxonomy,
+                k=candidate_k,
+                hypotheses=hypotheses,
+                retrieval_mode="hybrid",
+            )
+            correct["fused_hypothesis"] += int(
+                _correct_at([item.misconception_id for item, _ in candidates], gold_id, CANDIDATE_K)
+            )
+    denominator = len(rows)
+    return {
+        "dense": correct["dense"] / denominator,
+        "lexical": correct["lexical"] / denominator,
+        "fused": correct["fused"] / denominator,
+        "fused_hypothesis": (
+            correct["fused_hypothesis"] / denominator if hypothesis_count is not None else 0.0
+        ),
+    }

@@ -44,6 +44,45 @@ def hypothesize_misconception(response: StudentResponse, question: Question) -> 
     return hypothesis
 
 
+def hypothesize_misconceptions(
+    response: StudentResponse, question: Question, *, count: int
+) -> list[str]:
+    """Return one or more cached, diverse taxonomy-style hypotheses for local retrieval."""
+    if count < 1:
+        raise ValueError("hypothesis count must be at least 1.")
+    if count == 1:
+        return [hypothesize_misconception(response, question)]
+    prompt_template = (Path(__file__).parents[2] / "prompts" / "hypothesize_multiple.md").read_text(
+        encoding="utf-8"
+    )
+    raw_response = complete(
+        f"{prompt_template}\n\n{build_retrieval_query(response, question)}\n\nCount: {count}",
+        temperature=0.0,
+        reasoning_effort="low",
+    )
+    try:
+        hypotheses = json.loads(raw_response)
+    except json.JSONDecodeError as error:
+        repaired_response = re.sub(r'\\(?!["\\/bfnrtu])', r"\\\\", raw_response)
+        try:
+            hypotheses = json.loads(repaired_response)
+        except json.JSONDecodeError as repaired_error:
+            raise RuntimeError("GPT-5.6 multi-hypothesis response was not valid JSON.") from repaired_error
+    if not isinstance(hypotheses, list) or len(hypotheses) != count:
+        raise RuntimeError(f"GPT-5.6 must return exactly {count} hypotheses.")
+    normalized = [
+        str(hypothesis)
+        .replace("\t", r"\t")
+        .replace("\f", r"\f")
+        .replace("\b", r"\b")
+        .strip()
+        for hypothesis in hypotheses
+    ]
+    if any(not hypothesis for hypothesis in normalized) or len(set(normalized)) != count:
+        raise RuntimeError("GPT-5.6 returned an empty or duplicate misconception hypothesis.")
+    return normalized
+
+
 def map_response(
     response: StudentResponse,
     question: Question,
@@ -96,13 +135,35 @@ def retrieve_candidates(
     *,
     k: int = 25,
     hypothesis: str | None = None,
+    hypotheses: list[str] | None = None,
+    retrieval_mode: str = "dense",
 ) -> list[tuple[Misconception, float]]:
-    """Retrieve a local pool, fusing raw and hypothesis searches when available."""
-    raw_candidates = taxonomy.retrieve_scored(build_retrieval_query(response, question), k=k)
-    if not hypothesis:
+    """Retrieve a selectable local pool, optionally fusing a hypothesis search."""
+    raw_candidates = _retrieve_by_mode(
+        taxonomy, build_retrieval_query(response, question), k=k, retrieval_mode=retrieval_mode
+    )
+    if hypotheses is None:
+        hypotheses = [hypothesis] if hypothesis else []
+    if not hypotheses:
         return raw_candidates
-    hypothesis_candidates = taxonomy.retrieve_scored(hypothesis, k=k)
-    return fuse_candidate_pools(raw_candidates, hypothesis_candidates, k=k)
+    hypothesis_pools = [
+        _retrieve_by_mode(taxonomy, item, k=k, retrieval_mode=retrieval_mode)
+        for item in hypotheses
+    ]
+    return Taxonomy.fuse_ranked_candidates([raw_candidates, *hypothesis_pools], k=k)
+
+
+def _retrieve_by_mode(
+    taxonomy: Taxonomy, query: str, *, k: int, retrieval_mode: str
+) -> list[tuple[Misconception, float]]:
+    """Dispatch an explicit local retrieval arm without allowing a silent default change."""
+    if retrieval_mode == "dense":
+        return taxonomy.retrieve_dense_scored(query, k=k)
+    if retrieval_mode == "lexical":
+        return taxonomy.retrieve_lexical_scored(query, k=k)
+    if retrieval_mode == "hybrid":
+        return taxonomy.retrieve_hybrid_scored(query, k=k)
+    raise ValueError("retrieval_mode must be one of: dense, lexical, hybrid.")
 
 
 def fuse_candidate_pools(
@@ -112,18 +173,7 @@ def fuse_candidate_pools(
     k: int,
 ) -> list[tuple[Misconception, float]]:
     """Fuse two rank lists with reciprocal-rank fusion into one fixed-size candidate pool."""
-    rank_constant = 60
-    scores: dict[str, float] = {}
-    misconceptions: dict[str, Misconception] = {}
-    for candidates in (raw_candidates, hypothesis_candidates):
-        for rank, (misconception, _) in enumerate(candidates, start=1):
-            misconception_id = misconception.misconception_id
-            misconceptions[misconception_id] = misconception
-            scores[misconception_id] = scores.get(misconception_id, 0.0) + 1.0 / (
-                rank_constant + rank
-            )
-    ranked_ids = sorted(scores, key=lambda item_id: (-scores[item_id], item_id))
-    return [(misconceptions[item_id], scores[item_id]) for item_id in ranked_ids[:k]]
+    return Taxonomy.fuse_ranked_candidates([raw_candidates, hypothesis_candidates], k=k)
 
 
 def _rerank_response(

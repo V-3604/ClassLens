@@ -27,7 +27,7 @@ from .costs import summarize_usage
 from .eedi_extraction import extract_item
 from .factory import generate_items
 from .ingest import load_questions, load_responses
-from .benchmark import run_benchmark
+from .benchmark import run_benchmark, run_retrieval_ablation
 from .mapper import map_responses
 from .models import BenchmarkResult
 from .profile import build_profile
@@ -128,7 +128,8 @@ def cmd_bench(args: argparse.Namespace) -> int:
     n_items = min(args.limit, 878) if args.limit is not None else 878
     estimated_calls = 0 if args.dry_run else n_items * (3 if args.hypothesis else 1)
     print(
-        f"Embedding model: {args.embedding_model}; candidate pool: 25. "
+        f"Embedding model: {args.embedding_model}; retrieval: {args.retrieval_mode}; "
+        f"candidate pool: {args.candidate_k}. "
         f"Estimated GPT-5.6 calls: up to {estimated_calls} (rerank + hypothesis + hypothesis rerank per item); "
         "cached matches cost $0 on rerun."
     )
@@ -139,6 +140,9 @@ def cmd_bench(args: argparse.Namespace) -> int:
         seed=args.seed,
         use_rerank=not args.dry_run,
         use_hypothesis=not args.dry_run and args.hypothesis,
+        hypothesis_count=args.hypothesis_count,
+        retrieval_mode=args.retrieval_mode,
+        candidate_k=args.candidate_k,
         rows_out=Path("data/benchmark_rows.jsonl"),
     )
     if not args.dry_run:
@@ -166,6 +170,38 @@ def cmd_bench(args: argparse.Namespace) -> int:
             f"Recall@25 local / hypothesis: {result.recall_at_25_embed_only:.1%} / "
             f"{result.recall_at_25_with_hypothesis:.1%}"
         )
+    return 0
+
+
+def cmd_retrieval_ablation(args: argparse.Namespace) -> int:
+    """Print local candidate-recall arms before committing to a paid rerank run."""
+    _seed_everything(args.seed)
+    taxonomy = Taxonomy.load(
+        Path("data/misconception_mapping.csv"), embedding_model=args.embedding_model
+    )
+    hypothesis_count = args.hypothesis_count if args.with_hypothesis else None
+    if hypothesis_count is None:
+        print("Retrieval-only ablation: zero GPT-5.6 calls.")
+    else:
+        n_items = min(args.limit, 878) if args.limit is not None else 878
+        print(
+            f"Estimated GPT-5.6 hypothesis calls: up to {n_items}; cached matches cost $0 on rerun."
+        )
+    results = run_retrieval_ablation(
+        args.split,
+        taxonomy,
+        limit=args.limit,
+        seed=args.seed,
+        candidate_k=args.candidate_k,
+        hypothesis_count=hypothesis_count,
+    )
+    print("arm | recall@25")
+    print("--- | ---")
+    print(f"dense | {results['dense']:.1%}")
+    print(f"lexical TF-IDF | {results['lexical']:.1%}")
+    print(f"dense + lexical RRF | {results['fused']:.1%}")
+    if hypothesis_count is not None:
+        print(f"fused + {hypothesis_count} hypothesis(es) | {results['fused_hypothesis']:.1%}")
     return 0
 
 
@@ -267,8 +303,21 @@ def build_parser() -> argparse.ArgumentParser:
     b.add_argument("--seed", type=int, default=0, help="Random seed.")
     b.add_argument(
         "--embedding-model",
-        default="BAAI/bge-base-en-v1.5",
+        default="BAAI/bge-large-en-v1.5",
         help="Local sentence-transformers model; must be downloaded before use.",
+    )
+    b.add_argument(
+        "--retrieval-mode",
+        choices=("dense", "lexical", "hybrid"),
+        default="hybrid",
+        help="Local retrieval arm to measure; hybrid fuses dense and TF-IDF rank lists.",
+    )
+    b.add_argument(
+        "--candidate-k",
+        type=int,
+        choices=(25, 50),
+        default=25,
+        help="Candidate-pool size before GPT reranking.",
     )
     b.add_argument(
         "--hypothesis",
@@ -276,7 +325,28 @@ def build_parser() -> argparse.ArgumentParser:
         default=True,
         help="Enable the cached GPT-5.6 hypothesis-plus-rerank arm.",
     )
+    b.add_argument(
+        "--hypothesis-count",
+        type=int,
+        choices=(1, 3),
+        default=3,
+        help="Number of cached GPT-5.6 retrieval hypotheses in the hypothesis arm.",
+    )
     b.set_defaults(func=cmd_bench)
+
+    r = sub.add_parser("retrieve-ablation", help="Compare free local retrieval candidate pools.")
+    r.add_argument("--split", type=Path, default=Path("data/heldout.jsonl"))
+    r.add_argument("--limit", type=int, default=None, help="Cap held-out items.")
+    r.add_argument("--seed", type=int, default=0, help="Random seed.")
+    r.add_argument("--candidate-k", type=int, choices=(25, 50), default=25)
+    r.add_argument("--embedding-model", default="BAAI/bge-large-en-v1.5")
+    r.add_argument(
+        "--with-hypothesis",
+        action="store_true",
+        help="Add the cached GPT-5.6 fused multi-hypothesis retrieval arm.",
+    )
+    r.add_argument("--hypothesis-count", type=int, choices=(1, 3), default=1)
+    r.set_defaults(func=cmd_retrieval_ablation)
 
     v = sub.add_parser("validate-rules", help="Distractor-reproduction rate of executable misconceptions.")
     v.add_argument("--limit", type=int, default=None, help="Cap items (cost control).")

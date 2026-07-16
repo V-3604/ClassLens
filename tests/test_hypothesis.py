@@ -2,7 +2,12 @@
 
 from __future__ import annotations
 
-from classlens.mapper import build_retrieval_query, fuse_candidate_pools, hypothesize_misconception
+from classlens.mapper import (
+    build_retrieval_query,
+    fuse_candidate_pools,
+    hypothesize_misconception,
+    hypothesize_misconceptions,
+)
 from classlens.models import Misconception, Question, StudentResponse
 
 
@@ -27,3 +32,30 @@ def test_fuse_candidate_pools_is_deterministic_and_deduplicated() -> None:
     )
 
     assert [misconception.misconception_id for misconception, _ in fused] == ["2", "1"]
+
+
+def test_multiple_hypotheses_require_distinct_json_items(monkeypatch: object) -> None:
+    question = Question("q1", "Evaluate 2 + 3 * 4.", "A", {"A": "14", "B": "20"})
+    response = StudentResponse("s1", "q1", "B")
+    monkeypatch.setattr(
+        "classlens.mapper.complete",
+        lambda *args, **kwargs: '["Adds before multiplying.", "Ignores order of operations.", "Treats multiplication as addition."]',
+    )
+
+    hypotheses = hypothesize_misconceptions(response, question, count=3)
+
+    assert len(hypotheses) == 3
+    assert len(set(hypotheses)) == 3
+
+
+def test_multiple_hypotheses_repair_unescaped_latex(monkeypatch: object) -> None:
+    question = Question("q1", "Evaluate 3h^2 for h=5.", "A", {"A": "75", "B": "225"})
+    response = StudentResponse("s1", "q1", "B")
+    monkeypatch.setattr(
+        "classlens.mapper.complete",
+        lambda *args, **kwargs: '["Treats \\(3h^2\\) as \\(3h\\)^2.", "Squares the coefficient.", "Multiplies 3 by 25 incorrectly."]',
+    )
+
+    hypotheses = hypothesize_misconceptions(response, question, count=3)
+
+    assert hypotheses[0] == r"Treats \(3h^2\) as \(3h\)^2."

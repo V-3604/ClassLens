@@ -58,6 +58,8 @@ def test_retrieval_resolves_option_letter_to_answer_text(tmp_path: Path) -> None
     candidates = retrieve_candidates(wrong_response, question, taxonomy)
     assert candidates[0][0].misconception_id == "m1"
     assert len(candidates) == 2
+    lexical_candidates = taxonomy.retrieve_lexical_scored("order operations", k=2)
+    assert lexical_candidates[0][0].misconception_id == "m1"
 
 
 def test_diagnose_writes_html_and_markdown(tmp_path: Path, monkeypatch: object) -> None:

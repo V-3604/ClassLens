@@ -12,17 +12,22 @@ from typing import Any
 from .models import Misconception
 
 
-DEFAULT_EMBEDDING_MODEL = "BAAI/bge-base-en-v1.5"
+DEFAULT_EMBEDDING_MODEL = "BAAI/bge-large-en-v1.5"
 EMBEDDING_CACHE_DIRECTORY = Path(".cache/embeddings")
 QUERY_INSTRUCTIONS = {
     "BAAI/bge-base-en-v1.5": "Represent this sentence for searching relevant passages: ",
+    "BAAI/bge-large-en-v1.5": "Represent this sentence for searching relevant passages: ",
 }
+TRUST_REMOTE_CODE_MODELS = {"jinaai/jina-embeddings-v5-text-small-retrieval"}
+RRF_RANK_CONSTANT = 60
 
 
 class Taxonomy:
     """Eedi labels plus a cached local sentence-transformer index."""
 
-    def __init__(self, misconceptions: list[Misconception], *, embedding_model: str = DEFAULT_EMBEDDING_MODEL) -> None:
+    def __init__(
+        self, misconceptions: list[Misconception], *, embedding_model: str = DEFAULT_EMBEDDING_MODEL
+    ) -> None:
         if not misconceptions:
             raise ValueError("A taxonomy needs at least one misconception.")
         self.misconceptions = misconceptions
@@ -30,6 +35,8 @@ class Taxonomy:
         self._model: object | None = None
         self._embeddings: Any | None = None
         self._token_sets = [self._tokens(item.text) for item in misconceptions]
+        self._lexical_vectorizer: Any | None = None
+        self._lexical_matrix: Any | None = None
 
     @classmethod
     def load(cls, path: Path, *, embedding_model: str = DEFAULT_EMBEDDING_MODEL) -> "Taxonomy":
@@ -74,7 +81,11 @@ class Taxonomy:
             import numpy as np
             from sentence_transformers import SentenceTransformer
 
-            model: Any = SentenceTransformer(self.embedding_model_name, local_files_only=True)
+            model: Any = SentenceTransformer(
+                self.embedding_model_name,
+                local_files_only=True,
+                trust_remote_code=self.embedding_model_name in TRUST_REMOTE_CODE_MODELS,
+            )
             cache_path = self._embedding_cache_path()
             if cache_path.exists():
                 self._embeddings = np.load(cache_path)
@@ -101,7 +112,11 @@ class Taxonomy:
         return [item for item, _ in self.retrieve_scored(query, k)]
 
     def retrieve_scored(self, query: str, k: int = 25) -> list[tuple[Misconception, float]]:
-        """Return local top-k candidates and scores; use lexical fallback only offline."""
+        """Return dense local top-k candidates; retain this API for the existing baseline."""
+        return self.retrieve_dense_scored(query, k)
+
+    def retrieve_dense_scored(self, query: str, k: int = 25) -> list[tuple[Misconception, float]]:
+        """Return dense local candidates, with token overlap only as an offline fallback."""
         if not query.strip():
             raise ValueError("Cannot retrieve a misconception for an empty query.")
         if k < 1:
@@ -118,3 +133,63 @@ class Taxonomy:
             scores = [len(query_tokens & tokens) / max(1, len(query_tokens | tokens)) for tokens in self._token_sets]
         indexes = sorted(range(len(scores)), key=lambda index: -float(scores[index]))[:k]
         return [(self.misconceptions[index], float(scores[index])) for index in indexes]
+
+    def _load_lexical_index(self) -> None:
+        """Build the small TF-IDF label index locally; it is deterministic and API-free."""
+        if self._lexical_matrix is not None:
+            return
+        try:
+            from sklearn.feature_extraction.text import TfidfVectorizer
+        except ImportError:
+            self._lexical_vectorizer = None
+            self._lexical_matrix = None
+            return
+        vectorizer = TfidfVectorizer(ngram_range=(1, 2), sublinear_tf=True)
+        self._lexical_matrix = vectorizer.fit_transform(item.text for item in self.misconceptions)
+        self._lexical_vectorizer = vectorizer
+
+    def retrieve_lexical_scored(self, query: str, k: int = 25) -> list[tuple[Misconception, float]]:
+        """Return TF-IDF lexical candidates for exact misconception-label terminology."""
+        if not query.strip():
+            raise ValueError("Cannot retrieve a misconception for an empty query.")
+        if k < 1:
+            raise ValueError("k must be at least 1.")
+        self._load_lexical_index()
+        if self._lexical_vectorizer is not None and self._lexical_matrix is not None:
+            query_vector = self._lexical_vectorizer.transform([query])
+            scores = (self._lexical_matrix @ query_vector.T).toarray().ravel()
+        else:
+            query_tokens = self._tokens(query)
+            scores = [len(query_tokens & tokens) / max(1, len(query_tokens | tokens)) for tokens in self._token_sets]
+        indexes = sorted(range(len(scores)), key=lambda index: -float(scores[index]))[:k]
+        return [(self.misconceptions[index], float(scores[index])) for index in indexes]
+
+    @staticmethod
+    def fuse_ranked_candidates(
+        candidate_pools: list[list[tuple[Misconception, float]]], *, k: int
+    ) -> list[tuple[Misconception, float]]:
+        """Fuse local rank lists with deterministic reciprocal-rank fusion."""
+        if k < 1:
+            raise ValueError("k must be at least 1.")
+        scores: dict[str, float] = {}
+        misconceptions: dict[str, Misconception] = {}
+        for candidate_pool in candidate_pools:
+            for rank, (misconception, _) in enumerate(candidate_pool, start=1):
+                misconception_id = misconception.misconception_id
+                misconceptions[misconception_id] = misconception
+                scores[misconception_id] = scores.get(misconception_id, 0.0) + 1.0 / (
+                    RRF_RANK_CONSTANT + rank
+                )
+        ranked_ids = sorted(scores, key=lambda item_id: (-scores[item_id], item_id))
+        return [(misconceptions[item_id], scores[item_id]) for item_id in ranked_ids[:k]]
+
+    def retrieve_hybrid_scored(self, query: str, k: int = 25) -> list[tuple[Misconception, float]]:
+        """Fuse dense and lexical local retrieval into a fixed-size candidate pool."""
+        pool_depth = min(len(self.misconceptions), max(50, k))
+        return self.fuse_ranked_candidates(
+            [
+                self.retrieve_dense_scored(query, pool_depth),
+                self.retrieve_lexical_scored(query, pool_depth),
+            ],
+            k=k,
+        )
