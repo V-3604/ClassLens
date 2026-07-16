@@ -1,0 +1,281 @@
+"""ClassLens CLI.
+
+Run:
+    python -m classlens diagnose \
+        --responses examples/sample_class.csv \
+        --questions examples/sample_questions.csv \
+        --out report.html
+    python -m classlens bench
+    python -m classlens validate-rules
+    python -m classlens factory --misconception <id> --n 5
+
+Every API-touching command honors ``--limit`` and ``--dry-run``. See ``ARCHITECTURE.md`` for
+the module map and ``AGENTS.md`` for the definition of done.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import random
+from dataclasses import asdict
+from pathlib import Path
+
+from .buggy_rules import registry, validate
+from .broken_questions import flag_broken, verify_broken_flag
+from .costs import summarize_usage
+from .eedi_extraction import extract_item
+from .factory import generate_items
+from .ingest import load_questions, load_responses
+from .benchmark import run_benchmark
+from .mapper import map_responses
+from .models import BenchmarkResult
+from .profile import build_profile
+from .report import render_report
+from .reteach import generate_reteach
+from .taxonomy import Taxonomy
+
+
+def _seed_everything(seed: int) -> None:
+    random.seed(seed)
+    try:
+        import numpy as np
+
+        np.random.seed(seed)
+    except ImportError:
+        pass
+
+
+def cmd_diagnose(args: argparse.Namespace) -> int:
+    _seed_everything(args.seed)
+    questions = {question.question_id: question for question in load_questions(args.questions)}
+    responses = load_responses(args.responses)
+    if args.limit is not None:
+        responses = responses[: args.limit]
+    unknown_question_ids = sorted({response.question_id for response in responses} - set(questions))
+    if unknown_question_ids:
+        raise ValueError(
+            "Responses refer to question IDs not present in the questions CSV: "
+            + ", ".join(unknown_question_ids)
+        )
+    taxonomy_path = Path("data/misconception_mapping.csv")
+    if not taxonomy_path.exists():
+        taxonomy_path = args.questions.parent / "misconceptions.csv"
+    taxonomy = Taxonomy.load(taxonomy_path)
+    estimated_calls = len({(response.question_id, response.chosen_answer, response.explanation) for response in responses})
+    if args.dry_run:
+        print(f"Dry run: {len(responses)} responses, {len(taxonomy.misconceptions)} taxonomy labels, up to {estimated_calls} GPT-5.6 calls.")
+        return 0
+    print(
+        f"Estimated GPT-5.6 calls: up to {estimated_calls} reranks plus one reteach and any "
+        "candidate broken-question reviews; cached matches cost $0 on rerun."
+    )
+    matches = map_responses(responses, questions, taxonomy, use_rerank=True)
+    n_students = len({response.student_id for response in responses})
+    profile = build_profile(matches, n_students)
+    candidate_flags = [
+        (question, candidate)
+        for question_id, question in questions.items()
+        if (candidate := flag_broken(question, profile.per_question.get(question_id, []))) is not None
+    ]
+    confirmed_flags = [
+        confirmed
+        for question, candidate in candidate_flags
+        if (confirmed := verify_broken_flag(question, profile.per_question[question.question_id], candidate)) is not None
+    ]
+    reteach = [generate_reteach(profile.ranked_misconceptions[0][0])] if profile.ranked_misconceptions else []
+    render_report(
+        profile=profile,
+        reteach=reteach,
+        recheck_quiz_md=_load_recheck_quiz(),
+        benchmark=_load_benchmark(),
+        out_html=args.out,
+        broken_questions=confirmed_flags,
+    )
+    print(f"Wrote {args.out} and {args.out.with_suffix('.md')} for {n_students} students.")
+    print("Diagnosis includes GPT-5.6 rerank/verify, symbolic grounding, review flags, and one reteach plan.")
+    return 0
+
+
+def _load_recheck_quiz() -> str:
+    """Load verified factory items when the factory has produced them."""
+    path = Path("data/factory_items.jsonl")
+    if not path.exists():
+        return "No verified factory items yet. Run `classlens factory` before this diagnosis run."
+    items = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line]
+    accepted = [item for item in items if item.get("verified")]
+    if not accepted:
+        return "Factory ran, but no items passed blind verification yet."
+    return "\n\n".join(
+        f"- {item['stem']}\n  Correct answer: {item['correct_answer']}\n  Diagnostic distractor: {item['distractor']}"
+        for item in accepted
+    )
+
+
+def _load_benchmark() -> BenchmarkResult | None:
+    """Load the most recent real benchmark for the teacher-facing report."""
+    path = Path("data/benchmark_summary.json")
+    if not path.exists():
+        return None
+    return BenchmarkResult(**json.loads(path.read_text(encoding="utf-8")))
+
+
+def cmd_bench(args: argparse.Namespace) -> int:
+    _seed_everything(args.seed)
+    taxonomy = Taxonomy.load(Path("data/misconception_mapping.csv"))
+    estimated_calls = min(args.limit, 300) if args.limit is not None else 300
+    print(f"Estimated GPT-5.6 rerank calls: up to {estimated_calls}; cached matches cost $0 on rerun.")
+    result = run_benchmark(
+        args.split,
+        taxonomy,
+        limit=args.limit,
+        seed=args.seed,
+        use_rerank=not args.dry_run,
+        rows_out=Path("data/benchmark_rows.jsonl"),
+    )
+    Path("data/benchmark_summary.json").write_text(
+        json.dumps(asdict(result), indent=2), encoding="utf-8"
+    )
+    print(f"Items: {result.n_items}")
+    print(
+        "Embedding-only accuracy@1/@3: "
+        f"{result.accuracy_at_1_embed_only:.1%} / {result.accuracy_at_3_embed_only:.1%}"
+    )
+    print(
+        "GPT-5.6 rerank accuracy@1/@3: "
+        f"{result.accuracy_at_1_with_rerank:.1%} / {result.accuracy_at_3_with_rerank:.1%}"
+    )
+    print(f"GPT-5.6 lift@1: {result.lift_at_1:+.1%}")
+    return 0
+
+
+def cmd_validate_rules(args: argparse.Namespace) -> int:
+    _seed_everything(args.seed)
+    split_path = Path("data/development.jsonl")
+    if not split_path.exists():
+        raise FileNotFoundError("data/development.jsonl not found. Run classlens.prepare_eedi first.")
+    rows = [json.loads(line) for line in split_path.read_text(encoding="utf-8").splitlines() if line]
+    available = {rule.misconception_id: 0 for rule in registry()}
+    for row in rows:
+        misconception_id = str(row["misconception_id"])
+        if misconception_id in available:
+            available[misconception_id] += 1
+    eligible_rows = [row for row in rows if str(row["misconception_id"]) in available]
+    random.Random(args.seed).shuffle(eligible_rows)
+    selected_rows = eligible_rows[: args.limit] if args.limit is not None else eligible_rows
+    if args.dry_run:
+        print("Dry run: no GPT-5.6 extraction calls will be made.")
+        print(f"Selected official Eedi pairs for extraction: {len(selected_rows)}")
+        print("Eligible official Eedi development pairs by executable misconception:")
+        for rule in registry():
+            print(f"- {rule.rule_id}: {available[rule.misconception_id]}")
+        return 0
+    print(f"Estimated GPT-5.6 extraction calls: up to {len(selected_rows)}; cached matches cost $0 on rerun.")
+    extracted = [extract_item(row) for row in selected_rows]
+    results = [validate(rule, extracted) for rule in registry()]
+    total_items = sum(result.n_items for result in results)
+    total_reproduced = sum(result.n_reproduced for result in results)
+    for result in results:
+        if result.n_items:
+            print(f"{result.rule_id}: {result.n_reproduced}/{result.n_items} ({result.reproduction_rate:.1%})")
+    overall = total_reproduced / total_items if total_items else 0.0
+    print(f"Overall distractor reproduction: {total_reproduced}/{total_items} ({overall:.1%})")
+    return 0
+
+
+def cmd_factory(args: argparse.Namespace) -> int:
+    _seed_everything(args.seed)
+    taxonomy = Taxonomy.load(Path("data/misconception_mapping.csv"))
+    max_attempts = args.limit if args.limit is not None else max(args.n * 3, args.n)
+    if args.dry_run:
+        print(
+            f"Dry run: target {args.misconception}, accept up to {args.n} item(s), "
+            f"at most {max_attempts} generation plus blind re-diagnosis attempts."
+        )
+        print("Each viable attempt uses up to 2 cached GPT-5.6 calls; no calls made in dry run.")
+        return 0
+    print(
+        f"Estimated GPT-5.6 calls: up to {max_attempts * 2}; cached matches cost $0 on rerun."
+    )
+    result = generate_items(
+        args.misconception, taxonomy, args.n, max_attempts=max_attempts, seed=args.seed
+    )
+    output_path = Path("data/factory_items.jsonl")
+    output_path.write_text(
+        "".join(json.dumps(item.__dict__) + "\n" for item in result.accepted + result.rejected),
+        encoding="utf-8",
+    )
+    print(
+        f"Accepted {len(result.accepted)}; rejected {len(result.rejected)}; "
+        f"round-trip acceptance: {result.acceptance_rate:.1%}. Wrote {output_path}."
+    )
+    return 0
+
+
+def cmd_costs(args: argparse.Namespace) -> int:
+    """Print token usage for fresh ClassLens API calls recorded on this machine."""
+    summary = summarize_usage()
+    print(f"Recorded fresh GPT requests: {summary.n_requests}")
+    print(f"Input/output tokens: {summary.input_tokens:,} / {summary.output_tokens:,}")
+    print(f"Estimated non-cached upper-bound cost: ${summary.estimated_upper_bound_usd:.4f}")
+    if summary.unpriced_requests:
+        print(f"Unpriced requests: {summary.unpriced_requests} (unknown model rate)")
+    print("Dashboard billing is authoritative; this local ledger starts with calls made after this update.")
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="classlens",
+        description="Benchmarked, self-verifying Algebra-1 misconception diagnosis and reteach.",
+    )
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    d = sub.add_parser("diagnose", help="Diagnose a class and generate a report + reteach plan.")
+    d.add_argument("--responses", type=Path, required=True, help="Student responses CSV.")
+    d.add_argument("--questions", type=Path, required=True, help="Questions CSV.")
+    d.add_argument("--out", type=Path, default=Path("report.html"), help="Output HTML report.")
+    d.add_argument("--limit", type=int, default=None, help="Cap responses processed (cost control).")
+    d.add_argument("--dry-run", action="store_true", help="Parse and plan without calling GPT-5.6.")
+    d.add_argument("--seed", type=int, default=0, help="Random seed.")
+    d.set_defaults(func=cmd_diagnose)
+
+    b = sub.add_parser("bench", help="Benchmark diagnosis accuracy on held-out Eedi data.")
+    b.add_argument("--split", type=Path, default=Path("data/heldout.jsonl"), help="Held-out split.")
+    b.add_argument("--limit", type=int, default=None, help="Cap items (cost control).")
+    b.add_argument("--dry-run", action="store_true", help="Run retrieval only; no GPT-5.6 calls.")
+    b.add_argument("--seed", type=int, default=0, help="Random seed.")
+    b.set_defaults(func=cmd_bench)
+
+    v = sub.add_parser("validate-rules", help="Distractor-reproduction rate of executable misconceptions.")
+    v.add_argument("--limit", type=int, default=None, help="Cap items (cost control).")
+    v.add_argument("--dry-run", action="store_true", help="Skip GPT-5.6 stem extraction.")
+    v.add_argument("--seed", type=int, default=0, help="Random seed.")
+    v.set_defaults(func=cmd_validate_rules)
+
+    f = sub.add_parser("factory", help="Generate + verify recheck items for a misconception.")
+    f.add_argument("--misconception", required=True, help="Target misconception id.")
+    f.add_argument("--n", type=int, default=5, help="Number of items to accept.")
+    f.add_argument("--limit", type=int, default=None, help="Cap generation attempts (cost control).")
+    f.add_argument("--dry-run", action="store_true", help="Plan without calling GPT-5.6.")
+    f.add_argument("--seed", type=int, default=0, help="Random seed.")
+    f.set_defaults(func=cmd_factory)
+
+    c = sub.add_parser("costs", help="Show locally recorded token usage and cost estimates.")
+    c.set_defaults(func=cmd_costs)
+
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    try:
+        return args.func(args)
+    except RuntimeError as error:
+        parser.error(str(error))
+        return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

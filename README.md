@@ -1,0 +1,98 @@
+# ClassLens
+
+Turn a class's wrong answers into tomorrow's lesson — and verify the fix before a student sees it.
+
+ClassLens takes a class's responses to an Algebra-1 diagnostic quiz and maps each wrong answer to a **named misconception** (grounded in the Eedi misconception taxonomy), with **measured accuracy on held-out official Eedi diagnostic item–distractor mappings**. It then encodes the class's top misconceptions as **executable buggy-math rules**, and runs a **factory** that manufactures a **verified recheck quiz** provably targeting them. Output: a class report (static HTML), an editable reteach plan (Markdown), and the recheck quiz.
+
+Built with **Codex** and **GPT-5.6** for OpenAI Build Week. Track: **Education**.
+
+> Status: all core CLI paths are implemented and locally tested. The held-out diagnosis benchmark is measured; rule-validation and factory rates are early calibrations that need expansion.
+
+## Why
+Algebra 1 is the gatekeeper course, and teachers run the same daily loop — teach, quick-check, reteach — but cannot turn 150 exit-ticket responses into "what does this class actually misunderstand, and what do I reteach tomorrow" in a 20-minute prep. They see scores, not causes. ClassLens surfaces the causes, writes the reteach, and verifies the recheck questions actually target the diagnosed misconceptions.
+
+## How it works
+1. **Ingest** quiz questions + student responses from a CSV export.
+2. **Diagnose** — for each wrong answer, retrieve candidate misconceptions from the Eedi taxonomy (local embeddings) and use GPT-5.6 to rerank/verify the best match against the specific question and answer.
+3. **Ground** — verify computable items symbolically with SymPy, so correctness is checked, not guessed.
+4. **Profile** — aggregate a class-level misconception profile ranked by prevalence, with the students affected by each.
+5. **Flag broken questions** — where "wrong" answers reflect valid reasoning or ambiguity, flag the question, not the students.
+6. **Reteach** — GPT-5.6 writes an editable plan per top misconception: a worked example, the counterexample that breaks it, targeted practice, and a recheck item.
+7. **Verify the recheck** — the recheck items come from a factory: GPT-5.6 writes the stem, SymPy computes the correct answer, an executable buggy-math rule generates the distractor, and the diagnosis engine must map that distractor back to the intended misconception (blind) or the item is rejected and regenerated.
+
+**Design principle:** ClassLens attaches to the invariant (misconceptions are curriculum-independent), not the variable (lesson plans, textbooks, formats). Bring your own questions in any format; it maps errors to a universal taxonomy. Narrow on subject, general across teachers.
+
+## Measured results
+On a held-out split of official Eedi question–wrong-answer–misconception pairs:
+- Diagnosis accuracy@1 / @3: **8.0% / 20.0%** (local embedding retrieval) -> **30.7% / 40.0%** (GPT-5.6 rerank/verify): **+22.7 percentage points at @1**. Fixed 75-item held-out Eedi slice, seed 47, GPT-5.6 Luna, measured 2026-07-15.
+- Executable-misconception distractor-reproduction rate: **8.3% (1/12)** on the first real-Eedi extraction calibration. This proves the measurement path, but needs a larger run before interpretation as a stable quality estimate.
+- Factory round-trip acceptance rate: **100% (1/1)** for the first verified order-of-operations item. More attempts are needed for a stable rate and visible rejections.
+
+## How GPT-5.6 is used
+The retrieval-only baseline is local and never calls an API. GPT-5.6 reranks and verifies the small candidate set against each specific question and wrong answer; the held-out benchmark measures the resulting lift. Later runtime roles are structured stem extraction, factory-item generation, reteach generation, class summaries, and broken-question detection. Calls are cached by model, prompt, and reasoning effort; GPT-5.6 reasoning models do not accept a temperature parameter, so deterministic roles use its fixed default behavior. The default runtime model is `gpt-5.6-luna` for cost-disciplined batch diagnosis; `gpt-5.6-terra` is reserved for a small final comparison or difficult verification cases.
+
+## How Codex was used
+Running dev-log (required by the hackathon):
+
+- 2026-07-14 — Codex implemented the first end-to-end vertical slice: forgiving teacher-CSV ingest, offline local taxonomy retrieval, a deterministic retrieval-only diagnosis baseline, class-level aggregation, and self-contained HTML/Markdown report generation. It chose a local lexical fallback when the embedding model is unavailable so the committed judge demo can run with no network or API key; sentence-transformer embeddings remain the preferred path when installed.
+- 2026-07-14 — Codex added the central GPT-5.6 layer: a disk-cached Responses API wrapper, structured candidate reranking that cannot select an unretrieved taxonomy label, deduplication of repeated class answers, and a held-out benchmark harness that writes inspectable per-item outcomes for the embedding-only versus GPT-5.6 ablation.
+- 2026-07-15 — Codex prepared the official Eedi split (3,492 development and 878 held-out item/distractor pairs), normalized Kaggle's float-like label IDs, and corrected the benchmark ablation: both arms now share the same ten local candidates, accuracy@3 means the first three ranked candidates, and evaluation order is seeded. Early uncorrected numbers were discarded rather than reported.
+- 2026-07-15 — Codex added a clear quota guard after the first held-out API run returned `insufficient_quota`: cached responses are preserved, repeat calls are halted until API billing is available, and the CLI now explains the recovery action instead of dumping an SDK traceback. Offline tests remain runnable without an API key.
+- 2026-07-15 — Codex added prompt-free local token accounting for fresh GPT calls. `python -m classlens costs` reports input/output tokens and a conservative non-cached cost estimate; cached reruns remain free. Historical cached calls cannot be reconstructed because they predate this ledger.
+- 2026-07-15 — Codex implemented the remaining offline core: 13 executable, Eedi-linked Algebra-1 misconception rules; a cached real-Eedi symbolic extraction path and distractor-reproduction validator; a GPT-generated, SymPy-grounded, blind-re-diagnosed factory; symbolic answer grounding; conservative broken-question review; editable reteach generation; and report integration. Live calls are intentionally deferred until a bounded API checkpoint.
+- 2026-07-15 — The first 12-item real-Eedi rule-validation calibration cost $0.0226 on GPT-5.6 Luna. Codex fixed the validator to compare symbolic equivalents (for example, `1/4` and `3/12`) rather than raw strings; the cached rerun measured 1/12 (8.3%). This is calibration only, not a headline metric.
+- 2026-07-15 — Codex corrected teacher-export handling: option letters such as `B` are now resolved to their actual answer text before retrieval and GPT-5.6 diagnosis. This prevents meaningless letter-only diagnoses in standard multiple-choice CSV exports.
+- 2026-07-15 — Codex measured the non-decorative GPT-5.6 contribution on a fixed 75-item held-out Eedi slice: local retrieval reached 8.0% accuracy@1 and GPT-5.6 reranking reached 30.7%, a +22.7-point lift. The local conservative token ledger reported $0.3134 total tracked build spend at this checkpoint.
+
+## Setup
+```
+python -m venv .venv
+# Windows: .venv\Scripts\activate    macOS/Linux: source .venv/bin/activate
+pip install -r requirements.txt
+pip install -e .        # makes `python -m classlens` runnable
+cp .env.example .env    # then add your own OPENAI_API_KEY
+```
+ClassLens reads `OPENAI_API_KEY` from your environment (or a local `.env`, which is gitignored). No key is bundled with this repo — bring your own.
+
+## Get the data
+See `data/README.md` — download the Eedi misconception dataset from Kaggle (accept the competition rules first). Data is gitignored.
+
+## Usage
+```
+# Diagnose a class -> HTML report + Markdown reteach plan
+python -m classlens diagnose --responses examples/sample_class.csv --questions examples/sample_questions.csv --out report.html
+
+# Benchmark the diagnosis engine on held-out real Eedi data (accuracy@1/@3, GPT-5.6 lift)
+python -m classlens bench
+
+# Validate executable misconceptions against real Eedi distractors
+python -m classlens validate-rules
+
+# Generate + verify recheck items for a misconception
+python -m classlens factory --misconception <id> --n 5
+```
+All commands that call the API support `--limit N` and `--dry-run`, and print a cost estimate first.
+
+Suggested zero-cost planning checks:
+```
+python -m classlens validate-rules --dry-run --limit 12 --seed 47
+python -m classlens factory --misconception 1507 --n 1 --limit 2 --dry-run --seed 47
+```
+
+After any fresh API run, inspect local token accounting with:
+```
+python -m classlens costs
+```
+The OpenAI billing dashboard remains the source of truth for charges; ClassLens records no prompt text in this ledger.
+
+## Sample data (run it without the full dataset)
+`examples/` contains a small illustrative class (30 anonymized learner IDs, 5 official Eedi questions, and 150 composed responses), a cached report (`sample_report.html` / `.md`), and a verified recheck item. The official competition release contains item/distractor labels, not row-level student histories; the composition is therefore clearly labeled as illustrative rather than claimed as raw individual-response data. Re-running the sample now uses cached GPT-5.6 responses and costs **zero API calls**.
+
+## Demo video
+TO FILL — public YouTube link.
+
+## Disclosures
+- Uses the official Eedi "Mining Misconceptions in Mathematics" Kaggle competition release: 1,869 diagnostic questions, 4,370 labeled distractor pairs, and a 2,587-label misconception taxonomy. Dataset license and scope are recorded in `data/README.md`; used per its terms.
+
+## License
+MIT. See `LICENSE`.

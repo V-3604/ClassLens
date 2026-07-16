@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.pytest-tmp*/
+.venv/
+venv/
+
+# Secrets
+.env
+
+# Data (Eedi dataset — do not commit; see data/README.md)
+data/*
+!data/README.md
+
+# Caches / artifacts (root-level run outputs; committed samples live in examples/)
+*.npy
+.cache/
+llm_cache/
+report.md
+report.html
+
+# Env files other than the committed placeholder
+.env.*
+!.env.example

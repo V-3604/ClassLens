@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>ClassLens report</title>
+<style>body{font-family:Arial,sans-serif;max-width:1100px;margin:40px auto;padding:0 24px;color:#172033;background:#fafbfc}h1{color:#143d59}table{border-collapse:collapse;width:100%;background:white}th,td{border:1px solid #d8e1e8;padding:12px;text-align:left;vertical-align:top}th{background:#eaf3f8}.bar{display:inline-block;width:150px;height:10px;background:#e8eef2;margin-right:8px}.bar span{display:block;height:100%;background:#167a9b}.note{background:#fff4d6;padding:12px;border-left:4px solid #d68b00}</style>
+</head><body><h1>ClassLens</h1><p>Class misconception profile for <strong>30</strong> students.</p>
+<h2>What the class needs next</h2><table><thead><tr><th>Named misconception</th><th>Prevalence</th><th>Affected students</th></tr></thead><tbody><tr><td>Mixes up the numerator and denominator</td><td><div class="bar"><span style="width:33%"></span></div>33%</td><td>learner-01, learner-02, learner-03, learner-04, learner-05, learner-06, learner-07, learner-08, learner-09, learner-10</td></tr><tr><td>When asked for a specific term in a sequence gives a different term, which is not the next</td><td><div class="bar"><span style="width:33%"></span></div>33%</td><td>learner-01, learner-02, learner-03, learner-04, learner-05, learner-06, learner-07, learner-08, learner-09, learner-10</td></tr><tr><td>Does not think that -n + n = 0</td><td><div class="bar"><span style="width:20%"></span></div>20%</td><td>learner-01, learner-02, learner-03, learner-04, learner-05, learner-06</td></tr><tr><td>Believes you add the denominators when finding a fraction of another fraction</td><td><div class="bar"><span style="width:13%"></span></div>13%</td><td>learner-01, learner-02, learner-03, learner-04</td></tr><tr><td>Does not find a common denominator when adding/subtracting fractions</td><td><div class="bar"><span style="width:13%"></span></div>13%</td><td>learner-05, learner-06, learner-07, learner-08</td></tr></tbody></table>
+<h2>Diagnosis benchmark</h2><p class="note">Embedding-only accuracy@1/@3: 8.0% / 20.0%. GPT-5.6 rerank: 30.7% / 40.0%. Lift@1: +22.7%.</p>
+<h2>Reteach plan</h2><pre>## Mixes up the numerator and denominator
+
+For the fraction 3/5, the numerator is the top number (3) and the denominator is the bottom number (5). In a division problem, (3/5) ÷ (2/7) = (3/5) × (7/2) = 21/10. Flip only the divisor, not the first fraction.
+
+If the numerator and denominator are swapped, 3/5 becomes 5/3. These are not equivalent: 3/5 = 0.6, while 5/3 ≈ 1.67. In particular, (3/5) ÷ (2/7) = 21/10, but flipping the wrong fraction gives (5/3) × (2/7) = 10/21, a different result.
+
+- Identify the numerator and denominator in 7/9, then write the fraction with those labels.
+- Decide whether 4/11 and 11/4 are equivalent. Explain using a decimal or benchmark.
+- Solve: (5/6) ÷ (3/8). Show which fraction is flipped and why.
+
+Verified recheck item: Use a verified factory item.</pre><h2>Questions for teacher review</h2><pre>- No questions were flagged for teacher review.</pre><h2>Recheck quiz</h2><pre>- What is the value of the expression? Apply the standard order of operations.
+  Correct answer: 16
+  Diagnostic distractor: 4</pre>
+</body></html>
