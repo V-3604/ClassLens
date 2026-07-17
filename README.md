@@ -8,6 +8,12 @@ Built with **Codex** and **GPT-5.6** for OpenAI Build Week. Track: **Education**
 
 > Status: all core CLI paths are implemented and locally tested. Retrieval has completed its held-out calibration; factory and executable-rule measurements are seeded, bounded real-Eedi calibrations.
 
+> **Judge snapshot:** GPT-5.6 Luna’s selected three-hypothesis arm achieved **41.1% @1 / 55.4% @3** on n=716 real held-out Eedi pairs, a **+33.5-point audited @1 lift** over local retrieval. Executable rules achieved **41.1% grammar coverage × 67.0% in-grammar fidelity = 27.5% strict reproduction** (71/258), and the blind factory accepted **10/33 (30.3%)** items while visibly rejecting 23 attempts.
+
+> [View the live sample report (no clone needed)](https://htmlpreview.github.io/?https://github.com/V-3604/ClassLens/blob/master/examples/sample_report.html)
+
+<!-- report screenshot: examples/report_preview.png -->
+
 > Zero-setup demo: open [`examples/sample_report.html`](examples/sample_report.html). It is the committed,
 > pre-rendered judge-facing artifact; it does not run the pipeline or call an API.
 
@@ -79,6 +85,7 @@ Running dev-log (required by the hackathon):
 - 2026-07-17 — After the retrieval-only guard fix, Codex replayed the published seed-47 BGE-large hybrid embedding baseline on the same 716 held-out Eedi items with `CLASSLENS_OFFLINE=1` and no GPT client. It reproduced exactly 54/716 @1 (7.541899%) and 143/716 @3 (19.972067%), confirming the published 7.5% / 20.0% baseline and the reported +33.5-point lift were uncontaminated.
 - 2026-07-17 — Codex used only the 258 already-cached Eedi extraction records to widen executable-rule grammar recognition for variables, decimal and mixed-number literals, bidirectional simple equations, Unicode/spacing variants, and unparenthesized negative factors; the buggy transforms themselves were unchanged. The offline validation funnel improved from 16/258 (6.2%) strict reproduction to 71/258 (27.5%), with 106/258 (41.1%) grammar coverage and 71/106 (67.0%) in-grammar fidelity. Per-rule failure buckets and three cached parse-miss examples are emitted to the local validation JSONL and the committed funnel artifact.
 - 2026-07-17 — Codex performed a cache-only final-report audit with no API key. A required best-arm response was not present locally, so it deliberately retained the local-only sample rather than spend credits; all per-question values are now labeled retrieval match scores, while the separately measured GPT-5.6 benchmark remains visible. The report excludes teacher-review-flagged questions from reteach priority, keeps their evidence in the review section, wraps every prevalence label, and shows one canonical recheck per executable-rule target.
+- 2026-07-17 — Codex repeated the GPT sample-cache audit with the full real wrong-answer option set. None of the sample questions had a cacheable wrong-answer rerank response, so the flagship report intentionally remains local-only rather than making an API call. The README now leads with the audited headline metrics and a no-clone live report link; the two-item recheck remains one canonical item per available executable-rule target.
 
 ## Setup
 
