@@ -1,6 +1,9 @@
 """Tests for the first runnable ClassLens vertical slice."""
 
+import os
 from pathlib import Path
+
+import pytest
 
 from classlens.cli import main
 from classlens.benchmark import run_benchmark
@@ -73,7 +76,7 @@ def test_diagnose_writes_html_and_markdown(tmp_path: Path, monkeypatch: object) 
     monkeypatch.setattr("classlens.cli.map_responses", local_matches)
     monkeypatch.setattr(
         "classlens.cli.generate_reteach",
-        lambda misconception: ReteachPlan(
+        lambda misconception, *, recheck_item: ReteachPlan(
             misconception=misconception,
             worked_example="Worked example",
             counterexample="Counterexample",
@@ -91,6 +94,7 @@ def test_diagnose_writes_html_and_markdown(tmp_path: Path, monkeypatch: object) 
     assert output_path.with_suffix(".md").exists()
 
 
+@pytest.mark.skipif(not os.getenv("OPENAI_API_KEY"), reason="requires a live GPT-5.6 key")
 def test_retrieval_only_benchmark(tmp_path: Path) -> None:
     _, _, taxonomy_path = _write_fixture_files(tmp_path)
     heldout_path = tmp_path / "heldout.jsonl"
@@ -105,6 +109,26 @@ def test_retrieval_only_benchmark(tmp_path: Path) -> None:
     assert result.accuracy_at_1_with_hypothesis_rerank == 0.0
 
 
+def test_embedding_only_benchmark_never_calls_hypothesis(tmp_path: Path, monkeypatch: object) -> None:
+    """A retrieval-only run must not cross the GPT boundary."""
+    _, _, taxonomy_path = _write_fixture_files(tmp_path)
+    heldout_path = tmp_path / "heldout.jsonl"
+    heldout_path.write_text(
+        '{"question_id":"q1","question_text":"What is 2 + 3 * 4?","correct_answer":"14","wrong_answer":"20","misconception_id":"m1"}\n',
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(
+        "classlens.benchmark.hypothesize_misconceptions",
+        lambda *args, **kwargs: (_ for _ in ()).throw(AssertionError("local arm called GPT")),
+    )
+
+    result = run_benchmark(heldout_path, Taxonomy.load(taxonomy_path), use_rerank=False)
+
+    assert result.n_items == 1
+    assert result.accuracy_at_1_with_hypothesis_rerank == 0.0
+
+
+@pytest.mark.skipif(not os.getenv("OPENAI_API_KEY"), reason="requires a live GPT-5.6 key")
 def test_benchmark_can_cap_only_the_middle_rerank_arm(tmp_path: Path, monkeypatch: object) -> None:
     _, _, taxonomy_path = _write_fixture_files(tmp_path)
     heldout_path = tmp_path / "heldout.jsonl"

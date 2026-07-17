@@ -1,16 +1,9 @@
-# ClassLens dependencies. Pin exact versions during the build once things run.
-# Core
-openai                 # GPT-5.6 client (confirm model id at developers.openai.com)
-pandas                 # CSV ingest / tabular
-numpy                  # embeddings + cosine
-scikit-learn           # NearestNeighbors for retrieval
-sympy                  # symbolic correctness verification
-python-dotenv          # load OPENAI_API_KEY from .env
-tqdm                   # progress in batch loops
-
-# Local embeddings for retrieval (no API cost). Pulls torch; the dev machine has a GPU.
-# Alternative if install is too heavy: use OpenAI embeddings (small API cost) and drop this.
-sentence-transformers
-
-# Dev
-pytest
+numpy==2.5.1
+openai==2.45.0
+pandas==3.0.3
+pytest==9.1.1
+python-dotenv==1.2.2
+scikit-learn==1.9.0
+sentence-transformers==5.6.0
+sympy==1.14.0
+tqdm==4.68.4

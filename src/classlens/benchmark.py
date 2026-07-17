@@ -41,6 +41,10 @@ def run_benchmark(
     rows_out: Path | None = None,
 ) -> BenchmarkResult:
     """Measure the local, rerank, and hypothesis-plus-rerank arms on held-out Eedi pairs."""
+    # The hypothesis arm ends in GPT reranking, so disabling reranking must also make a
+    # retrieval-only benchmark wholly local and safe to run without an API key.
+    if not use_rerank:
+        use_hypothesis = False
     if rerank_limit is not None and rerank_limit < 0:
         raise ValueError("rerank_limit must be non-negative.")
     if candidate_k < CANDIDATE_K:

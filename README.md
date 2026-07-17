@@ -8,6 +8,9 @@ Built with **Codex** and **GPT-5.6** for OpenAI Build Week. Track: **Education**
 
 > Status: all core CLI paths are implemented and locally tested. Retrieval has completed its held-out calibration; factory and executable-rule measurements are seeded, bounded real-Eedi calibrations.
 
+> Zero-setup demo: open [`examples/sample_report.html`](examples/sample_report.html). It is the committed,
+> pre-rendered judge-facing artifact; it does not run the pipeline or call an API.
+
 ## Why
 Algebra 1 is the gatekeeper course, and teachers run the same daily loop — teach, quick-check, reteach — but cannot turn 150 exit-ticket responses into "what does this class actually misunderstand, and what do I reteach tomorrow" in a 20-minute prep. They see scores, not causes. ClassLens surfaces the causes, writes the reteach, and verifies the recheck questions actually target the diagnosed misconceptions.
 
@@ -72,14 +75,22 @@ Running dev-log (required by the hackathon):
 - 2026-07-16 — Codex completed the locked n=716 three-arm held-out Eedi benchmark. It added Wilson confidence intervals, partial-arm accounting so the supplementary rerank-only calibration remains visibly n=75, and cache-resumable progress output. The headline three-hypothesis + GPT-5.6 Luna arm reached 41.1% @1 / 55.4% @3, a +33.5-point lift over local retrieval with a conservative lift interval that excludes zero.
 - 2026-07-16 — Codex rebuilt the static teacher report as a self-contained dashboard with real count bars, confidence intervals, per-question ranked alternatives, symbolic slip counts, a transparent local review fallback, and an offline sample-render mode. It then completed the bounded paid finish: 33 factory attempts across three targets and the full 258 eligible Eedi executable-rule validations, with all live calls cached.
 - 2026-07-17 — Codex completed the final zero-cost polish: the report now pairs strict executable-rule reproduction (16/258, 6.2%) with the explicitly labeled grammar-conditional secondary rate (16/29, 55.2%); the illustrative class uses redistributed cached answer pairs plus one SymPy-detected equivalent-answer slip; and the five distinct factory rechecks each show their canonical expression. One cached GPT-5.6 Luna reteach-plan request for the report's actual top target added $0.0018 to the local upper-bound ledger; the subsequent offline rerun recorded no additional request.
+- 2026-07-17 — Codex completed the clean-clone audit fix without an API call: it aligned the reteach test double with the current signature, made `use_rerank=False` disable the GPT hypothesis arm, added an offline guard test for that boundary, and skips the two explicitly live-GPT benchmark tests when no key is present. Setup, usage, zero-setup artifact, and pinned-dependency documentation were made explicit.
 
 ## Setup
+
+Python **3.10+** is required (`pyproject.toml` is tested with Python 3.11). On Windows, keep the
+checkout path short or enable long-path support before installing the local `torch` dependency.
+
 ```
-python -m venv .venv
-# Windows: .venv\Scripts\activate    macOS/Linux: source .venv/bin/activate
-pip install -r requirements.txt
-pip install -e .        # makes `python -m classlens` runnable
-cp .env.example .env    # then add your own OPENAI_API_KEY
+# Windows PowerShell
+py -3.11 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+
+# macOS/Linux equivalent: python3.11 -m venv .venv && source .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m pip install -e .
+Copy-Item .env.example .env  # add OPENAI_API_KEY only for live GPT commands
 ```
 ClassLens reads `OPENAI_API_KEY` from your environment (or a local `.env`, which is gitignored). No key is bundled with this repo — bring your own.
 
@@ -87,6 +98,12 @@ ClassLens reads `OPENAI_API_KEY` from your environment (or a local `.env`, which
 See `data/README.md` — download the Eedi misconception dataset from Kaggle (accept the competition rules first). Data is gitignored.
 
 ## Usage
+
+Every CLI command below requires the Kaggle Eedi download described in `data/README.md` (at minimum,
+the taxonomy; benchmark, validation, and factory commands also need their corresponding prepared splits).
+For a zero-setup judge-facing artifact, open [`examples/sample_report.html`](examples/sample_report.html)
+directly instead of rerunning the pipeline.
+
 ```
 # Diagnose a class -> HTML report + Markdown reteach plan
 python -m classlens diagnose --responses examples/sample_class.csv --questions examples/sample_questions.csv --out report.html
@@ -94,7 +111,7 @@ python -m classlens diagnose --responses examples/sample_class.csv --questions e
 # Zero-cost visual refresh of the illustrative sample when its historical GPT cache is unavailable
 python -m classlens diagnose --responses examples/sample_class.csv --questions examples/sample_questions.csv --out examples/sample_report.html --local-only
 
-# Refresh the same sample with its one cached GPT-5.6 reteach plan (no diagnosis calls)
+# Refresh with the one GPT-5.6 reteach plan; free only when that response is already cached
 python -m classlens diagnose --responses examples/sample_class.csv --questions examples/sample_questions.csv --out examples/sample_report.html --local-only --gpt-reteach --seed 47
 
 # Benchmark the diagnosis engine on held-out real Eedi data (accuracy@1/@3, GPT-5.6 lift)
@@ -121,7 +138,7 @@ python -m classlens costs
 The OpenAI billing dashboard remains the source of truth for charges; ClassLens records no prompt text in this ledger.
 
 ## Sample data (run it without the full dataset)
-`examples/` contains a small illustrative class (30 anonymized learner IDs, 5 official Eedi questions, and 150 composed responses), a cached report (`sample_report.html` / `.md`), five distinct verified recheck items with canonical expressions, and the cached validation summary behind the report. The official competition release contains item/distractor labels, not row-level student histories; the composition is therefore clearly labeled as illustrative rather than claimed as raw individual-response data. Re-running the sample with `--local-only --gpt-reteach` uses cached GPT-5.6 output and costs **zero API calls**.
+`examples/` contains a small illustrative class (30 anonymized learner IDs, 5 official Eedi questions, and 150 composed responses), a pre-rendered report (`sample_report.html` / `.md`), five distinct verified recheck items with canonical expressions, and the cached validation summary behind the report. The official competition release contains item/distractor labels, not row-level student histories; the composition is therefore clearly labeled as illustrative rather than claimed as raw individual-response data. The committed report is the zero-setup artifact; regenerating it requires the Eedi data and a local GPT cache. An uncached `--gpt-reteach` run can make an API call.
 
 ## Demo video
 TO FILL — public YouTube link.
