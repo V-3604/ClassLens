@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections import Counter
+import re
 from html import escape
 from pathlib import Path
 
@@ -21,7 +21,7 @@ DISPLAY_LEARNERS = (
 
 
 def _display_learner(student_id: str) -> str:
-    """Present illustrative sample IDs as stable, privacy-preserving natural learner labels."""
+    """Present illustrative IDs as stable, privacy-preserving learner labels."""
     if student_id.startswith("learner-"):
         try:
             index = int(student_id.removeprefix("learner-")) - 1
@@ -32,226 +32,317 @@ def _display_learner(student_id: str) -> str:
     return student_id
 
 
-def _metric_card(label: str, value: str, detail: str, accent: str = "") -> str:
-    """Return one concise report metric card."""
-    return (
-        f'<article class="metric {accent}"><p>{escape(label)}</p><strong>{escape(value)}</strong>'
-        f"<small>{escape(detail)}</small></article>"
-    )
+def _take_group(text: str, start: int) -> tuple[str, int]:
+    """Return a braced LaTex group beginning at ``start`` and its ending index."""
+    if start >= len(text) or text[start] != "{":
+        return "", start
+    depth = 0
+    for index in range(start, len(text)):
+        if text[index] == "{":
+            depth += 1
+        elif text[index] == "}":
+            depth -= 1
+            if depth == 0:
+                return text[start + 1:index], index + 1
+    return text[start + 1:], len(text)
 
 
-def _benchmark_section(benchmark: BenchmarkResult | None) -> tuple[str, str]:
-    """Return dashboard and Markdown benchmark summaries from measured result fields."""
+def _latex_fragment(text: str) -> str:
+    """Render a compact, safe subset of LaTex used in Algebra-1 item stems."""
+    rendered: list[str] = []
+    index = 0
+    commands = {
+        r"\leq": "&le;",
+        r"\le": "&le;",
+        r"\geq": "&ge;",
+        r"\ge": "&ge;",
+        r"\times": "&times;",
+        r"\div": "&divide;",
+        r"\cdot": "&middot;",
+    }
+    while index < len(text):
+        if text.startswith(r"\frac", index):
+            numerator, after_numerator = _take_group(text, index + len(r"\frac"))
+            denominator, after_denominator = _take_group(text, after_numerator)
+            if after_numerator == index + len(r"\frac") or after_denominator == after_numerator:
+                rendered.append(escape(r"\frac"))
+                index += len(r"\frac")
+                continue
+            rendered.append(
+                '<span class="frac"><span class="num">'
+                f"{_latex_fragment(numerator)}</span><span class=\"den\">"
+                f"{_latex_fragment(denominator)}</span></span>"
+            )
+            index = after_denominator
+            continue
+        command = next((item for item in commands if text.startswith(item, index)), None)
+        if command is not None:
+            rendered.append(f'<span class="op">{commands[command]}</span>')
+            index += len(command)
+            continue
+        if text.startswith(r"\text", index):
+            content, after_content = _take_group(text, index + len(r"\text"))
+            rendered.append(escape(content))
+            index = after_content
+            continue
+        character = text[index]
+        if character in "_^":
+            if index + 1 < len(text) and text[index + 1] == "{":
+                content, after_content = _take_group(text, index + 1)
+            else:
+                content = text[index + 1:index + 2]
+                after_content = index + 2
+            tag = "sub" if character == "_" else "sup"
+            rendered.append(f"<{tag}>{_latex_fragment(content)}</{tag}>")
+            index = after_content
+            continue
+        if character == "\\":
+            if index + 1 < len(text) and text[index + 1] in " ,!":
+                index += 2
+                continue
+            rendered.append(escape(character))
+        elif character.isalpha():
+            rendered.append(f'<span class="mvar">{escape(character)}</span>')
+        elif character == "*":
+            rendered.append('<span class="op">&times;</span>')
+        elif character == "/":
+            rendered.append('<span class="op">&divide;</span>')
+        elif character == "-":
+            rendered.append('<span class="op">&minus;</span>')
+        elif character in "+=":
+            rendered.append(f'<span class="op">{escape(character)}</span>')
+        else:
+            rendered.append(escape(character))
+        index += 1
+    return "".join(rendered)
+
+
+def latex_to_html(latex: str) -> str:
+    """Convert supported LaTex math to the report's inline, dependency-free HTML."""
+    clean = latex.strip()
+    clean = re.sub(r"^\\\((.*)\\\)$", r"\1", clean, flags=re.DOTALL)
+    clean = re.sub(r"^\\\[(.*)\\\]$", r"\1", clean, flags=re.DOTALL)
+    clean = re.sub(r"\)\s*\(", ") * (", clean)
+    return f'<span class="math">{_latex_fragment(clean)}</span>'
+
+
+def _plain_with_math(text: str) -> str:
+    """Escape prose while typesetting compact arithmetic expressions inside it."""
+    expression = re.compile(r"(?:\(?-?\d+(?:\.\d+)?\)?\s*[*/]\s*\(?-?\d+(?:\.\d+)?\)?)+")
+    parts: list[str] = []
+    cursor = 0
+    for match in expression.finditer(text):
+        parts.append(escape(text[cursor:match.start()]))
+        parts.append(latex_to_html(match.group(0)))
+        cursor = match.end()
+    parts.append(escape(text[cursor:]))
+    return "".join(parts)
+
+
+def _stem_html(stem: str) -> str:
+    """Render every question stem, moving delimited LaTex into display math blocks."""
+    pattern = re.compile(r"\\\[(.*?)\\\]|\\\((.*?)\\\)", re.DOTALL)
+    parts: list[str] = []
+    prose_buffer: list[str] = []
+    cursor = 0
+
+    def flush_prose(css_class: str = "q-text") -> None:
+        nonlocal prose_buffer
+        if prose_buffer:
+            parts.append(f'<p class="{css_class}">{"".join(prose_buffer)}</p>')
+        prose_buffer = []
+
+    for match in pattern.finditer(stem):
+        prose_buffer.append(_plain_with_math(stem[cursor:match.start()]))
+        math = match.group(1) if match.group(1) is not None else match.group(2)
+        is_display = match.group(1) is not None or any(
+            marker in math for marker in (r"\frac", "=", "_", r"\le", r"\ge")
+        )
+        if is_display:
+            flush_prose("q-text" if not parts else "q-note")
+            parts.append(f'<div class="math-display">{latex_to_html(math)}</div>')
+        else:
+            prose_buffer.append(latex_to_html(math))
+        cursor = match.end()
+    prose_buffer.append(_plain_with_math(stem[cursor:]))
+    flush_prose("q-note" if parts else "q-text")
+    return "".join(parts) or '<p class="q-text">Question text unavailable.</p>'
+
+
+def _rich_math_text(text: str) -> str:
+    """Typeset delimited math and ordinary arithmetic in cached reteach prose."""
+    chunks = re.split(r"(\\\[.*?\\\]|\\\(.*?\\\))", text, flags=re.DOTALL)
+    rendered: list[str] = []
+    for chunk in chunks:
+        if chunk.startswith(r"\(") and chunk.endswith(r"\)"):
+            rendered.append(latex_to_html(chunk[2:-2]))
+        elif chunk.startswith(r"\[") and chunk.endswith(r"\]"):
+            rendered.append(latex_to_html(chunk[2:-2]))
+        else:
+            rendered.append(_plain_with_math(chunk))
+    return "".join(rendered)
+
+
+def _design_assets() -> tuple[str, str]:
+    """Load the reviewed dark design's exact CSS and progressive-enhancement script."""
+    source = Path(__file__).with_name("report_design.html").read_text(encoding="utf-8")
+    css = source.split("<style>", maxsplit=1)[1].split("</style>", maxsplit=1)[0]
+    script = source.split("<script>", maxsplit=1)[1].split("</script>", maxsplit=1)[0]
+    return css, script
+
+
+def _benchmark_html(benchmark: BenchmarkResult | None) -> str:
+    """Bind real benchmark measurements into the reviewed headline panel."""
     if benchmark is None:
-        text = "No measured benchmark is available yet."
-        return f'<section class="panel"><h2>Measured diagnosis quality</h2><p>{text}</p></section>', text
-    embed_ci = wilson_interval(benchmark.correct_at_1_embed_only, benchmark.n_items)
+        return '<p class="fineprint">No measured benchmark is available yet.</p>'
+    baseline_ci = wilson_interval(benchmark.correct_at_1_embed_only, benchmark.n_items)
     best_ci = wilson_interval(
         benchmark.correct_at_1_with_hypothesis_rerank, benchmark.n_items_hypothesis_rerank
-    )
-    best_at_3_ci = wilson_interval(
-        benchmark.correct_at_3_with_hypothesis_rerank, benchmark.n_items_hypothesis_rerank
     )
     lift_ci = conservative_lift_interval(
         benchmark.correct_at_1_with_hypothesis_rerank,
         benchmark.correct_at_1_embed_only,
         benchmark.n_items,
     )
-    lift = benchmark.hypothesis_lift_at_1
-    cards = "".join(
-        [
-            _metric_card(
-                "Local retrieval @1",
-                f"{benchmark.accuracy_at_1_embed_only:.1%}",
-                f"95% CI {embed_ci[0]:.1%}–{embed_ci[1]:.1%}; n={benchmark.n_items}",
-            ),
-            _metric_card(
-                "GPT-5.6 best arm @1",
-                f"{benchmark.accuracy_at_1_with_hypothesis_rerank:.1%}",
-                f"95% CI {best_ci[0]:.1%}–{best_ci[1]:.1%}; n={benchmark.n_items_hypothesis_rerank}",
-                "accent",
-            ),
-            _metric_card(
-                "GPT-5.6 best arm @3",
-                f"{benchmark.accuracy_at_3_with_hypothesis_rerank:.1%}",
-                f"95% CI {best_at_3_ci[0]:.1%}–{best_at_3_ci[1]:.1%}; n={benchmark.n_items_hypothesis_rerank}",
-                "accent",
-            ),
-            _metric_card(
-                "Measured lift @1",
-                f"{lift:+.1%}",
-                f"Conservative 95% CI {lift_ci[0]:+.1%}–{lift_ci[1]:+.1%}",
-                "accent",
-            ),
-        ]
-    )
-    supplementary = (
-        f"Supplementary rerank-only decomposition: {benchmark.accuracy_at_1_with_rerank:.1%} @1 / "
-        f"{benchmark.accuracy_at_3_with_rerank:.1%} @3 on n={benchmark.n_items_rerank}; it is not "
-        "the headline comparison because it uses the smaller cached calibration subset."
-    )
-    html = (
-        '<section class="panel"><div class="section-head"><div><p class="eyebrow">REAL EEDI HOLD-OUT</p>'
-        "<h2>Measured diagnosis quality</h2></div>"
-        f'<span class="badge">n = {benchmark.n_items}</span></div><div class="metrics">{cards}</div>'
-        f'<p class="fineprint">{escape(supplementary)}</p></section>'
-    )
-    markdown = (
-        f"Best three-hypothesis + GPT-5.6 arm (n={benchmark.n_items}): "
-        f"{benchmark.accuracy_at_1_with_hypothesis_rerank:.1%} @1 (95% CI {best_ci[0]:.1%}–{best_ci[1]:.1%}) "
-        f"and {benchmark.accuracy_at_3_with_hypothesis_rerank:.1%} @3 (95% CI {best_at_3_ci[0]:.1%}–{best_at_3_ci[1]:.1%}). "
-        f"Against local retrieval ({benchmark.accuracy_at_1_embed_only:.1%} @1; 95% CI {embed_ci[0]:.1%}–{embed_ci[1]:.1%}), "
-        f"the measured lift is {lift:+.1%} (conservative 95% CI {lift_ci[0]:+.1%}–{lift_ci[1]:+.1%}).\n\n"
-        f"Supplementary rerank-only decomposition: {benchmark.accuracy_at_1_with_rerank:.1%} @1 / "
-        f"{benchmark.accuracy_at_3_with_rerank:.1%} @3 on n={benchmark.n_items_rerank}; it is not the headline comparison."
-    )
-    return html, markdown
+    best_at_1 = benchmark.accuracy_at_1_with_hypothesis_rerank * 100
+    best_at_3 = benchmark.accuracy_at_3_with_hypothesis_rerank * 100
+    baseline = benchmark.accuracy_at_1_embed_only * 100
+    lift = benchmark.hypothesis_lift_at_1 * 100
+    top_three_extension = max(best_at_3 - best_at_1, 0.0)
+    return f'''<!-- DATA: benchmark metrics (BenchmarkResult) -->
+  <div class="panel measure reveal grow" style="--d:.12s">
+    <div class="measure-head"><div><p class="eyebrow">Real Eedi hold-out</p><p class="measure-title">Measured diagnosis quality</p></div><span class="chip accent num">n = {benchmark.n_items}</span></div>
+    <div class="stats">
+      <div class="stat"><p class="label">GPT-5.6 best arm @1</p><p class="value num"><span class="count" data-target="{best_at_1:.1f}">{best_at_1:.1f}</span>%</p><p class="ci">95% CI {best_ci[0]:.1%}&ndash;{best_ci[1]:.1%}; n={benchmark.n_items_hypothesis_rerank}</p></div>
+      <div class="stat"><p class="label">GPT-5.6 best arm @3</p><p class="value num"><span class="count" data-target="{best_at_3:.1f}">{best_at_3:.1f}</span>%</p><p class="ci">95% CI {wilson_interval(benchmark.correct_at_3_with_hypothesis_rerank, benchmark.n_items_hypothesis_rerank)[0]:.1%}&ndash;{wilson_interval(benchmark.correct_at_3_with_hypothesis_rerank, benchmark.n_items_hypothesis_rerank)[1]:.1%}; n={benchmark.n_items_hypothesis_rerank}</p></div>
+      <div class="stat lift"><p class="label">Measured lift @1</p><p class="value num">+<span class="count" data-target="{lift:.1f}">{lift:.1f}</span>%</p><p class="ci">Conservative 95% CI {lift_ci[0]:+.1%}&ndash;{lift_ci[1]:+.1%}</p></div>
+    </div>
+    <div class="compare grow">
+      <div class="bar-row"><div class="bar-label"><strong>Local retrieval</strong><br>embedding retrieval alone</div><div class="bar-track"><div class="bar-fill gray" style="width:{baseline:.1f}%"></div></div><div class="bar-val num"><span class="count" data-target="{baseline:.1f}">{baseline:.1f}</span>%<small>@1 &middot; CI {baseline_ci[0]:.1%}&ndash;{baseline_ci[1]:.1%}</small></div></div>
+      <div class="bar-row"><div class="bar-label"><strong>GPT-5.6 best arm</strong><br>three-hypothesis rerank + verify</div><div class="bar-track"><div class="bar-fill soft" style="left:calc({best_at_1:.1f}% + 2px);width:calc({top_three_extension:.1f}% - 2px);--d:.28s"></div><div class="bar-fill" style="width:{best_at_1:.1f}%"></div></div><div class="bar-val num"><span class="count" data-target="{best_at_1:.1f}">{best_at_1:.1f}</span>%<small>@3 {best_at_3:.1f}%</small></div></div>
+      <div class="lift-row" aria-hidden="true"><span></span><div class="lift-bracket"><span class="lift-span" style="left:{baseline:.1f}%;width:{lift:.1f}%"><em><b>+{lift:.1f} pts</b> GPT-5.6 lift</em></span></div><span></span></div>
+      <div class="scale-row" aria-hidden="true"><span></span><div class="scale"><span>0</span><span>25</span><span>50</span><span>75</span><span>100%</span></div><span></span></div>
+      <div class="key"><span><i style="background:var(--accent)"></i>correct in top 1</span><span><i style="background:var(--accent-soft)"></i>correct in top 3</span><span><i style="background:var(--mark-gray)"></i>local baseline</span></div>
+    </div>
+    <p class="fineprint">Supplementary rerank-only decomposition: {benchmark.accuracy_at_1_with_rerank:.1%} @1 / {benchmark.accuracy_at_3_with_rerank:.1%} @3 on n={benchmark.n_items_rerank}; it is not the headline comparison because it uses the smaller cached calibration subset.</p>
+  </div>'''
 
 
-def _validation_section(summary: dict[str, int] | None) -> tuple[str, str]:
-    """Render strict and grammar-conditional executable-rule measurements."""
+def _validation_html(summary: dict[str, int] | None) -> str:
+    """Bind the executable-rule coverage funnel to the reviewed verification panel."""
     if summary is None or not summary["eligible"]:
-        return "", ""
-    strict = summary["strict_reproduced"] / summary["eligible"]
-    coverage = summary["grammar_matched"] / summary["eligible"]
-    conditional = (
-        summary["strict_reproduced"] / summary["grammar_matched"]
-        if summary["grammar_matched"]
-        else 0.0
-    )
-    detail = (
-        "Coverage (accepted by a rule grammar) times fidelity (reproduced after acceptance) equals the "
-        "strict rate. Grammar misses remain in the strict denominator."
-    )
-    html = (
-        '<section class="panel"><p class="eyebrow">EXECUTABLE-MISCONCEPTION VALIDATION</p>'
-        "<h2>Can a named rule reproduce the real distractor?</h2><div class=\"metrics\">"
-        + _metric_card(
-            "Grammar coverage",
-            f"{coverage:.1%}",
-            f"{summary['grammar_matched']}/{summary['eligible']} eligible Eedi items",
-        )
-        + _metric_card(
-            "In-grammar fidelity",
-            f"{conditional:.1%}",
-            f"{summary['strict_reproduced']}/{summary['grammar_matched']} accepted extractions",
-            "accent",
-        )
-        + _metric_card(
-            "Strict reproduction",
-            f"{strict:.1%}",
-            f"{summary['strict_reproduced']}/{summary['eligible']} = coverage × fidelity",
-            "accent",
-        )
-        + "</div>"
-        f'<p class="fineprint">{escape(detail)}</p></section>'
-    )
-    markdown = (
-        "## Executable-misconception validation\n\n"
-        f"- Grammar coverage: **{coverage:.1%}** ({summary['grammar_matched']}/{summary['eligible']}).\n"
-        f"- In-grammar fidelity: **{conditional:.1%}** "
-        f"({summary['strict_reproduced']}/{summary['grammar_matched']}).\n"
-        f"- Strict distractor reproduction: **{strict:.1%}** "
-        f"({summary['strict_reproduced']}/{summary['eligible']}) = coverage × fidelity.\n\n{detail}\n"
-    )
-    return html, markdown
+        return '<article class="panel"><p class="fineprint">Validation summary unavailable.</p></article>'
+    eligible = summary["eligible"]
+    accepted = summary["grammar_matched"]
+    reproduced = summary["strict_reproduced"]
+    coverage = accepted / eligible
+    fidelity = reproduced / accepted if accepted else 0.0
+    strict = reproduced / eligible
+    return f'''<!-- DATA: validation summary (eligible / grammar_matched / strict_reproduced) -->
+    <article class="panel grow"><p class="eyebrow">Executable-misconception validation</p><h3>Can a named rule reproduce the real distractor?</h3>
+      <div class="equation"><div class="eq-term"><p class="value num">{coverage:.1%}</p><p class="label">Grammar coverage</p><p class="detail">{accepted}/{eligible} eligible Eedi items</p></div><span class="eq-op">&times;</span><div class="eq-term"><p class="value num">{fidelity:.1%}</p><p class="label">In-grammar fidelity</p><p class="detail">{reproduced}/{accepted} accepted extractions</p></div><span class="eq-op">=</span><div class="eq-term"><p class="value accented num"><span class="count" data-target="{strict * 100:.1f}">{strict * 100:.1f}</span>%</p><p class="label">Strict reproduction</p><p class="detail">{reproduced}/{eligible} = coverage &times; fidelity</p></div></div>
+      <div class="funnel"><div class="funnel-row"><div class="meta"><span>Eligible Eedi items</span><b>{eligible}</b></div><div class="bar-track"><div class="bar-fill gray" style="width:100%"></div></div></div><div class="funnel-row"><div class="meta"><span>Accepted by a rule grammar</span><b>{accepted}</b></div><div class="bar-track"><div class="bar-fill soft" style="width:{coverage:.1%};--d:.15s"></div></div></div><div class="funnel-row"><div class="meta"><span>Rule reproduces the real distractor</span><b>{reproduced}</b></div><div class="bar-track"><div class="bar-fill" style="width:{strict:.1%};--d:.3s"></div></div></div></div>
+      <p class="fineprint">Coverage (accepted by a rule grammar) times fidelity (reproduced after acceptance) equals the strict rate. Grammar misses remain in the strict denominator.</p></article>'''
 
 
-def _wrap_chart_label(text: str, max_characters: int = 58) -> list[str]:
-    """Wrap taxonomy labels at word boundaries without dropping text."""
-    lines: list[str] = []
-    line = ""
-    for word in text.split():
-        proposed = f"{line} {word}".strip()
-        if line and len(proposed) > max_characters:
-            lines.append(line)
-            line = word
-        else:
-            line = proposed
-    if line:
-        lines.append(line)
-    return lines or [text]
+def _factory_html(factory_summary: tuple[int, int, int] | None) -> str:
+    """Bind real accepted and rejected factory attempts to the waffle chart."""
+    if factory_summary is None:
+        return '<article class="panel"><p class="fineprint">Factory summary unavailable.</p></article>'
+    accepted, attempts, rejected = factory_summary
+    cells = "".join(
+        f'<div class="cell{cell_class}" style="--i:{index}"></div>'
+        for index in range(attempts)
+        for cell_class in (" rej" if index >= accepted else "",)
+    )
+    rate = accepted / attempts if attempts else 0.0
+    return f'''<!-- DATA: factory summary (accepted / attempts / rejected) -->
+    <article class="panel grow"><p class="eyebrow">Factory round-trip</p><h3>Every recheck item survives a blind round trip &mdash; or is rejected</h3><div class="waffle" role="img" aria-label="{attempts} factory attempts: {accepted} accepted, {rejected} rejected">{cells}</div><div class="key"><span><i style="background:var(--accent)"></i>accepted &middot; {accepted}</span><span><i style="background:transparent;box-shadow:0 0 0 1.5px var(--line-2) inset"></i>rejected &middot; {rejected}</span></div><div class="factory-stat"><span class="value num"><span class="count" data-target="{rate * 100:.1f}">{rate * 100:.1f}</span>%</span><span class="detail">round-trip acceptance ({accepted}/{attempts}) across executable misconception targets; {rejected} attempts were visibly rejected.</span></div><p class="fineprint">GPT-5.6 writes the stem, SymPy computes the correct answer, an executable buggy-math rule generates the distractor, and the diagnosis engine must map that distractor back to the intended misconception blind &mdash; or the item is rejected and regenerated.</p></article>'''
 
 
-def _prevalence_chart(
-    ranked_misconceptions: list[tuple[Misconception, float]],
-    affected_students: dict[str, list[str]],
+def _ranked_html(
+    ranked: list[tuple[Misconception, float]], affected_students: dict[str, list[str]]
 ) -> str:
-    """Return an inline SVG bar chart with real affected-student counts."""
-    if not ranked_misconceptions:
-        return "<p>No misconception matches were found.</p>"
-    maximum = max(len(affected_students[item.misconception_id]) for item, _ in ranked_misconceptions)
-    rows: list[str] = []
-    y = 20
-    for misconception, _ in ranked_misconceptions[:6]:
-        count = len(affected_students[misconception.misconception_id])
-        width = round(520 * count / maximum)
-        labels = _wrap_chart_label(misconception.text)
-        label_svg = "".join(
-            f'<tspan x="0" dy="{0 if index == 0 else 15}">{escape(label)}</tspan>'
-            for index, label in enumerate(labels)
-        )
-        bar_y = y + 15 * len(labels) + 6
+    """Render affected-student ranking in the reviewed class-pattern layout."""
+    if not ranked:
+        return "<p class=\"fineprint\">No misconception matches were found.</p>"
+    maximum = max(len(affected_students[item.misconception_id]) for item, _ in ranked)
+    rows = []
+    for index, (misconception, prevalence) in enumerate(ranked, start=1):
+        students = affected_students[misconception.misconception_id]
+        width = len(students) / maximum * 100
+        names = ", ".join(_display_learner(student) for student in students)
         rows.append(
-            f'<text x="0" y="{y}" class="chart-label">{label_svg}</text><rect x="0" y="{bar_y}" '
-            f'width="520" height="16" rx="8" class="chart-track"/><rect x="0" y="{bar_y}" '
-            f'width="{width}" height="16" rx="8" class="chart-fill"/><text x="534" y="{bar_y + 13}" '
-            f'class="chart-count">{count}</text>'
+            f'<li><span class="rank-no num">{index}</span><div class="rank-head"><strong>{escape(misconception.text)}</strong><span class="rank-count">{len(students)} students &middot; {prevalence:.0%}</span></div><div class="bar-track"><div class="bar-fill" style="width:{width:.1f}%;--d:{(index - 1) * .1:.1f}s"></div></div><small>{escape(names)}</small></li>'
         )
-        y = bar_y + 44
-    return f'<svg class="chart" viewBox="0 0 575 {y}" role="img" aria-label="Students affected by misconception">{"".join(rows)}</svg>'
+    return f'<ol class="ranked">{"".join(rows)}</ol>'
 
 
-def _question_breakdown(
+def _question_html(
     profile: ClassProfile,
     questions: dict[str, Question],
     misconceptions: dict[str, Misconception],
+    flags: list[BrokenQuestionFlag],
     confidence_label: str,
 ) -> tuple[str, str]:
-    """Render each question's top diagnosis and two transparent ranked alternates."""
+    """Render data-bound per-question diagnoses and Markdown evidence."""
+    flagged = {flag.question_id for flag in flags}
     cards: list[str] = []
     markdown: list[str] = []
     for question_id, matches in profile.per_question.items():
         question = questions.get(question_id)
-        title = question.text if question is not None else f"Question {question_id}"
-        wrong = [
-            match
-            for match in matches
-            if match.misconception is not None and not match.is_slip
-        ]
+        wrong = [match for match in matches if match.misconception is not None and not match.is_slip]
         if not wrong:
             continue
         groups: dict[str, list[object]] = {}
         for match in wrong:
             key = f"{match.chosen_answer}|{match.candidate_ids[0] if match.candidate_ids else 'none'}"
             groups.setdefault(key, []).append(match)
-        diagnosis_rows: list[str] = []
-        markdown_rows: list[str] = []
+        diagnosis_html: list[str] = []
+        diagnosis_markdown: list[str] = []
         for group in groups.values():
             match = group[0]
             selected = match.misconception.text if match.misconception else "No stable misconception"
-            alternates = [
+            alternatives = [
                 misconceptions[candidate_id].text
                 for candidate_id in match.candidate_ids
-                if candidate_id in misconceptions and candidate_id != (match.misconception.misconception_id if match.misconception else "")
+                if candidate_id in misconceptions
+                and candidate_id != (match.misconception.misconception_id if match.misconception else "")
             ][:2]
-            alternate_html = "".join(f'<li>{escape(item)}</li>' for item in alternates) or "<li>None retained</li>"
-            diagnosis_rows.append(
-                '<div class="diagnosis"><div><span class="answer">Answer: '
-                f"{escape(match.chosen_answer)}</span><strong>{escape(selected)}</strong>"
-                f'<small>{escape(confidence_label)}: {match.confidence:.0%}; {len(group)} learner(s)</small></div>'
-                f'<div class="alternates"><span>Ranked alternates</span><ol>{alternate_html}</ol></div></div>'
+            alternate_html = "".join(f"<li>{escape(item)}</li>" for item in alternatives) or "<li>None retained</li>"
+            diagnosis_html.append(
+                f'<div class="diagnosis"><div><span class="answer">Answer: {escape(match.chosen_answer)}</span><strong>{escape(selected)}</strong><span class="score">{escape(confidence_label)}: {match.confidence:.0%}; {len(group)} learner(s)</span></div><div class="alternates"><span>Ranked alternates</span><ol>{alternate_html}</ol></div></div>'
             )
-            markdown_rows.append(
-                f"- Answer `{match.chosen_answer}`: **{selected}** ({confidence_label} {match.confidence:.0%}; "
-                f"{len(group)} learner(s)). Alternates: {', '.join(alternates) or 'none retained'}."
+            diagnosis_markdown.append(
+                f"- Answer `{match.chosen_answer}`: **{selected}** ({confidence_label} {match.confidence:.0%}; {len(group)} learner(s)). Alternates: {', '.join(alternatives) or 'none retained'}."
             )
+        title = question.text if question is not None else f"Question {question_id}"
+        flag = ' <span class="chip flag">Flagged for review</span>' if question_id in flagged else ""
         cards.append(
-            f'<article class="question"><p class="eyebrow">QUESTION {escape(question_id)}</p><h3>{escape(title)}</h3>'
-            f'<p class="question-meta">{len(wrong)} incorrect response(s)</p>{"".join(diagnosis_rows)}</article>'
+            f'<!-- DATA: per-question diagnosis groups --><article class="panel question reveal"><div class="q-head"><span class="q-id">Question {escape(question_id)}</span><span class="q-meta">{len(wrong)} incorrect response(s){flag}</span></div>{_stem_html(title)}{"".join(diagnosis_html)}</article>'
         )
-        markdown.append(f"### Question {question_id}: {title}\n" + "\n".join(markdown_rows))
-    return "".join(cards) or "<p>No wrong-answer diagnoses were available.</p>", "\n\n".join(markdown)
+        markdown.append(f"### Question {question_id}: {title}\n" + "\n".join(diagnosis_markdown))
+    return "".join(cards) or '<p class="fineprint">No wrong-answer diagnoses were available.</p>', "\n\n".join(markdown)
+
+
+def _flags_html(flags: list[BrokenQuestionFlag]) -> str:
+    """Render teacher-facing review flags without local implementation language."""
+    if not flags:
+        return '<li><strong>No automatic review flag</strong><span class="reason">Teacher review remains available for every question.</span></li>'
+    return "".join(
+        f'<li><strong>Question {escape(flag.question_id)}</strong><span class="reason">{escape(flag.reason)}</span><small>{flag.fraction_wrong:.0%} of recorded responses were incorrect</small></li>'
+        for flag in flags
+    )
+
+
+def _reteach_html(reteach: list[ReteachPlan]) -> str:
+    """Render the cached GPT-5.6 reteach content in the design's action card."""
+    if not reteach:
+        return '<p class="fineprint">No reteach plan has been generated yet.</p>'
+    return "".join(
+        f'<!-- DATA: reteach plans (ReteachPlan list) --><article class="panel reteach"><p class="eyebrow">GPT-5.6 reteach plan</p><h3>{escape(plan.misconception.text)}</h3><h4>Worked example</h4><p>{_rich_math_text(plan.worked_example)}</p><h4>Counterexample</h4><p>{_rich_math_text(plan.counterexample)}</p><h4>Practice</h4><ol>{"".join(f"<li>{_rich_math_text(problem)}</li>" for problem in plan.practice_problems)}</ol><h4>Verified recheck</h4><p>{_rich_math_text(plan.recheck_item)}</p></article>'
+        for plan in reteach
+    )
 
 
 def render_report(
@@ -266,85 +357,92 @@ def render_report(
     local_only: bool = False,
     gpt_reteach: bool = False,
     validation_summary: dict[str, int] | None = None,
+    factory_summary: tuple[int, int, int] | None = None,
 ) -> None:
-    """Write a polished standalone teacher report and a Markdown companion."""
+    """Write the reviewed dark self-contained HTML report and Markdown companion."""
     out_html.parent.mkdir(parents=True, exist_ok=True)
     questions = questions or {}
     misconceptions = misconceptions or {
         misconception.misconception_id: misconception for misconception, _ in profile.ranked_misconceptions
     }
-    markdown_path = out_html.with_suffix(".md")
-    benchmark_html, benchmark_markdown = _benchmark_section(benchmark)
-    validation_html, validation_markdown = _validation_section(validation_summary)
     flags = broken_questions or []
-    excluded_question_ids = {flag.question_id for flag in flags}
-    ranked_reteach, reteach_students = reteach_priority(profile, excluded_question_ids)
-    prevalence_rows: list[str] = []
-    markdown_rows: list[str] = []
-    for misconception, prevalence in ranked_reteach:
-        students = ", ".join(
-            _display_learner(student) for student in reteach_students[misconception.misconception_id]
-        )
-        count = len(reteach_students[misconception.misconception_id])
-        prevalence_rows.append(
-            f'<li><strong>{escape(misconception.text)}</strong><span>{count} students · {prevalence:.0%}</span>'
-            f"<small>{escape(students)}</small></li>"
-        )
-        markdown_rows.append(f"- **{misconception.text}** — {count} students ({prevalence:.0%}): {students}")
-    confidence_label = "Retrieval match score" if local_only else "GPT-5.6 confidence"
-    question_html, question_markdown = _question_breakdown(
-        profile, questions, misconceptions, confidence_label
+    ranked_reteach, reteach_students = reteach_priority(
+        profile, {flag.question_id for flag in flags}
     )
     all_matches = [match for matches in profile.per_question.values() for match in matches]
-    slips = sum(match.is_slip for match in all_matches)
     named = sum(match.misconception is not None and not match.is_slip for match in all_matches)
-    flag_html = "".join(
-        f'<li><strong>Question {escape(flag.question_id)}</strong><span>{escape(flag.reason)}</span>'
-        f'<small>{flag.fraction_wrong:.0%} of recorded responses were incorrect</small></li>'
-        for flag in flags
-    ) or "<li><strong>No automatic review flag</strong><span>Teacher review remains available for every question.</span></li>"
-    reteach_html = "".join(
-        f'<article class="reteach"><p class="eyebrow">RETEACH TARGET</p><h3>{escape(plan.misconception.text)}</h3>'
-        f'<h4>Worked example</h4><p>{escape(plan.worked_example)}</p><h4>Counterexample</h4><p>{escape(plan.counterexample)}</p>'
-        f"<h4>Practice</h4><ol>{''.join(f'<li>{escape(problem)}</li>' for problem in plan.practice_problems)}</ol>"
-        f'<h4>Verified recheck</h4><p>{escape(plan.recheck_item)}</p></article>'
-        for plan in reteach
-    ) or "<p>No reteach plan has been generated yet.</p>"
-    reteach_markdown = "\n\n".join(
-        f"## {plan.misconception.text}\n\n### Worked example\n{plan.worked_example}\n\n### Counterexample\n{plan.counterexample}\n\n"
-        + "### Practice\n" + "\n".join(f"- {problem}" for problem in plan.practice_problems)
-        + f"\n\n### Verified recheck\n{plan.recheck_item}"
-        for plan in reteach
-    ) or "No reteach plan has been generated yet."
-    render_note = (
-        "Diagnosis is rendered from local retrieval; the cached GPT-5.6 reteach plan below is the only runtime model call."
-        if local_only and gpt_reteach
-        else "This illustrative artifact was rendered in local-only mode; measured GPT-5.6 evidence is shown above."
-        if local_only
-        else "Runtime diagnoses use the cached GPT-5.6 rerank/verification path."
+    slips = sum(match.is_slip for match in all_matches)
+    confidence_label = "Retrieval match score" if local_only else "GPT-5.6 confidence"
+    question_html, question_markdown = _question_html(
+        profile, questions, misconceptions, flags, confidence_label
     )
+    render_note = (
+        "An illustrative composition of real Eedi answers, rendered in local-only mode. The measured GPT-5.6 hold-out evidence is shown below."
+        if local_only
+        else "An illustrative composition of real Eedi answers, rendered through the cached GPT-5.6 rerank and verification path."
+    )
+    benchmark_markdown = "No measured benchmark is available yet."
+    if benchmark is not None:
+        best_ci = wilson_interval(
+            benchmark.correct_at_1_with_hypothesis_rerank, benchmark.n_items_hypothesis_rerank
+        )
+        benchmark_markdown = (
+            f"GPT-5.6 best arm: **{benchmark.accuracy_at_1_with_hypothesis_rerank:.1%} @1** "
+            f"(95% CI {best_ci[0]:.1%}-{best_ci[1]:.1%}) and "
+            f"**{benchmark.accuracy_at_3_with_hypothesis_rerank:.1%} @3** on n={benchmark.n_items}; "
+            f"measured lift over local retrieval: **{benchmark.hypothesis_lift_at_1:+.1%}**."
+        )
+    validation_markdown = "Validation summary unavailable."
+    if validation_summary is not None and validation_summary["eligible"]:
+        eligible = validation_summary["eligible"]
+        accepted = validation_summary["grammar_matched"]
+        reproduced = validation_summary["strict_reproduced"]
+        validation_markdown = (
+            f"Grammar coverage: **{accepted / eligible:.1%}** ({accepted}/{eligible}); "
+            f"in-grammar fidelity: **{reproduced / accepted if accepted else 0.0:.1%}** "
+            f"({reproduced}/{accepted}); strict reproduction: **{reproduced / eligible:.1%}** "
+            f"({reproduced}/{eligible})."
+        )
+    factory_markdown = "Factory summary unavailable."
+    if factory_summary is not None:
+        accepted, attempts, rejected = factory_summary
+        factory_markdown = (
+            f"Blind factory round-trip acceptance: **{accepted / attempts if attempts else 0.0:.1%}** "
+            f"({accepted}/{attempts}); **{rejected}** attempts were visibly rejected."
+        )
+    css, script = _design_assets()
+    report_html = f'''<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>ClassLens &middot; class report</title><style>{css}</style></head>
+<body><div class="progress" aria-hidden="true"><span id="progress-fill"></span></div><header class="masthead"><div class="masthead-inner"><span class="wordmark"><i></i>ClassLens</span><!-- DATA: render meta --><span class="masthead-meta">Class report &middot; {profile.n_students} learners</span></div></header><main>
+<section class="hero"><div class="reveal"><p class="eyebrow">ClassLens &middot; illustrative Eedi composition</p><h1>Turn wrong answers into tomorrow&rsquo;s lesson.</h1><p class="lede">{profile.n_students} learners &middot; named misconceptions, symbolic grounding, and a verified recheck loop.</p><p class="fineprint">{escape(render_note)}</p></div>{_benchmark_html(benchmark)}</section>
+<section class="block reveal"><div class="section-head"><div><p class="eyebrow">Self-verification</p><h2>The system checks its own work</h2><p class="section-sub">Named misconceptions are compiled to executable buggy-math rules, and every generated recheck item must survive a blind round trip &mdash; or it is rejected.</p></div></div><div class="verify-grid">{_validation_html(validation_summary)}{_factory_html(factory_summary)}</div></section>
+<section class="block reveal"><div class="section-head"><div><p class="eyebrow">Class pattern</p><h2>Who needs what next</h2><p class="section-sub">Misconceptions ranked by affected learners. Bars show real student counts, not estimates.</p></div></div><div class="class-grid"><article class="panel grow"><!-- DATA: ranked misconceptions + affected students -->{_ranked_html(ranked_reteach, reteach_students)}</article><article class="panel"><p class="eyebrow">SymPy grounding</p><h3>What the system verified</h3><div class="side-stats"><div class="side-stat"><p class="value num">{named}</p><p class="label">Named misconceptions</p><p class="detail">responses with a named diagnosis</p></div><div class="side-stat"><p class="value num">{slips}</p><p class="label">Slips / no stable misconception</p><p class="detail">not counted as reteach targets</p></div></div></article></div></section>
+<section class="block reveal"><div class="section-head"><div><p class="eyebrow">Evidence by question</p><h2>Diagnosis breakdown</h2><p class="section-sub">Each wrong answer maps to a named misconception, with the ranked alternates the system considered shown in full.</p></div></div>{question_html}</section>
+<section class="block reveal review"><div class="section-head"><div><p class="eyebrow" style="color:var(--amber)">Teacher review</p><h2>Questions worth a second look</h2></div></div><!-- DATA: broken-question flags --><div class="panel"><ul class="flag-list">{_flags_html(flags)}</ul></div></section>
+<section class="block reveal"><div class="section-head"><div><p class="eyebrow">Action plan</p><h2>Reteach plan</h2></div></div>{_reteach_html(reteach)}</section>
+<section class="block reveal recheck"><div class="section-head"><div><p class="eyebrow" style="color:var(--amber)">Round-trip check</p><h2>Verified recheck quiz</h2></div></div><!-- DATA: recheck quiz markdown --><div class="panel"><pre>{escape(recheck_quiz_md)}</pre></div></section>
+<footer><span>ClassLens &middot; class report</span><span>Illustrative Eedi composition &middot; {profile.n_students} learners</span></footer></main><script>{script}</script></body></html>'''
     markdown = (
         "# ClassLens class report\n\n"
-        f"Illustrative composition of real Eedi answers for {profile.n_students} learners. {render_note}\n\n## Measured diagnosis quality\n\n{benchmark_markdown}\n\n{validation_markdown}\n"
-        "## Class misconception profile\n\n" + "\n".join(markdown_rows)
-        + f"\n\n## Symbolic grounding\n\n- Named misconception diagnoses: {named}\n- Symbolically identified slips / non-misconception responses: {slips}\n"
-        + f"\n## Per-question breakdown\n\n{question_markdown}\n\n## Teacher review flags\n\n"
+        f"Illustrative composition of real Eedi answers for {profile.n_students} learners. {render_note}\n\n"
+        f"## Measured diagnosis quality\n\n{benchmark_markdown}\n\n"
+        f"## Self-verification\n\n{validation_markdown}\n\n{factory_markdown}\n\n"
+        "## Class misconception profile\n\n"
+        + "\n".join(
+            f"- **{item.text}** — {len(reteach_students[item.misconception_id])} students ({prevalence:.0%}): "
+            + ", ".join(_display_learner(student) for student in reteach_students[item.misconception_id])
+            for item, prevalence in ranked_reteach
+        )
+        + f"\n\n## Symbolic grounding\n\n- Named misconception diagnoses: {named}\n- Symbolically identified slips / non-misconception responses: {slips}\n\n## Per-question breakdown\n\n{question_markdown}\n\n## Teacher review flags\n\n"
         + "\n".join(f"- Question {flag.question_id}: {flag.reason}" for flag in flags)
-        + f"\n\n## Reteach plan\n\n{reteach_markdown}\n\n## Recheck quiz\n\n{recheck_quiz_md}\n"
+        + "\n\n## Reteach plan\n\n"
+        + "\n\n".join(
+            f"## {plan.misconception.text}\n\n### Worked example\n{plan.worked_example}\n\n### Counterexample\n{plan.counterexample}\n\n### Practice\n"
+            + "\n".join(f"- {problem}" for problem in plan.practice_problems)
+            + f"\n\n### Verified recheck\n{plan.recheck_item}"
+            for plan in reteach
+        )
+        + f"\n\n## Recheck quiz\n\n{recheck_quiz_md}\n"
     )
-    html = f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>ClassLens · class report</title>
-<style>
-:root{{--ink:#172033;--muted:#617084;--panel:#fff;--line:#dbe3eb;--navy:#143d59;--blue:#1376a5;--teal:#0d9b8a;--pale:#eef7fb;--amber:#b96800;--amber-bg:#fff4dd}}*{{box-sizing:border-box}}body{{margin:0;background:#f4f7fa;color:var(--ink);font:15px/1.5 Inter,Segoe UI,Arial,sans-serif}}main{{max-width:1180px;margin:auto;padding:32px 22px 54px}}.hero{{background:linear-gradient(120deg,#102e44,#176f8d);color:white;border-radius:20px;padding:34px 36px;margin-bottom:20px}}.hero h1{{font-size:38px;line-height:1;margin:6px 0 12px}}.hero p{{max-width:710px;margin:0;color:#d9edf5}}.eyebrow{{font-size:11px;font-weight:800;letter-spacing:.12em;margin:0;text-transform:uppercase;color:var(--blue)}}.hero .eyebrow{{color:#8de1de}}.panel,.question,.reteach{{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:24px;margin:18px 0;box-shadow:0 4px 12px #16324a0a}}h2{{margin:0 0 16px;font-size:23px}}h3{{margin:4px 0 8px;font-size:17px}}h4{{margin:17px 0 5px;font-size:13px;color:var(--navy)}}.section-head{{display:flex;align-items:center;justify-content:space-between;gap:12px}}.badge{{background:#dff3ef;color:#08756b;border-radius:99px;padding:5px 10px;font-size:12px;font-weight:800}}.metrics{{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}}.metric{{border:1px solid var(--line);border-radius:12px;padding:14px;background:#fbfdff}}.metric.accent{{border-color:#a5ddd5;background:#f1fbf9}}.metric p,.metric small{{display:block;margin:0;color:var(--muted)}}.metric strong{{display:block;font-size:28px;margin:4px 0;color:var(--navy)}}.fineprint,.question-meta{{color:var(--muted);font-size:13px}}.split{{display:grid;grid-template-columns:1.1fr .9fr;gap:18px}}.chart{{width:100%;height:auto;overflow:visible}}.chart-label{{font-size:12px;fill:#263647}}.chart-track{{fill:#e7eef3}}.chart-fill{{fill:#1376a5}}.chart-count{{font-size:13px;font-weight:800;fill:#143d59}}.ranked-list,.flag-list{{list-style:none;margin:0;padding:0}}.ranked-list li,.flag-list li{{border-top:1px solid var(--line);padding:12px 0;display:grid;gap:3px}}.ranked-list li:first-child,.flag-list li:first-child{{border-top:0}}.ranked-list span,.flag-list span{{color:var(--blue);font-weight:700}}.ranked-list small,.flag-list small{{color:var(--muted)}}.question{{padding:20px}}.diagnosis{{display:grid;grid-template-columns:1fr 1fr;gap:14px;border-top:1px solid var(--line);padding-top:13px;margin-top:13px}}.diagnosis strong,.diagnosis small{{display:block}}.diagnosis small,.alternates span{{color:var(--muted);font-size:12px}}.answer{{font-size:12px;font-weight:800;color:var(--blue);display:block}}.alternates ol{{margin:4px 0 0;padding-left:18px;font-size:13px}}.recheck{{background:var(--amber-bg);border-color:#f0d59f}}.recheck h2{{color:#8b4b00}}.recheck pre{{white-space:pre-wrap;font:inherit;margin:0}}@media(max-width:800px){{main{{padding:16px}}.hero{{padding:28px 24px}}.metrics,.split,.diagnosis{{grid-template-columns:1fr}}.hero h1{{font-size:31px}}}}
-</style></head><body><main>
-<header class="hero"><p class="eyebrow">ClassLens · illustrative Eedi composition</p><h1>Turn wrong answers into tomorrow’s lesson.</h1><p>{profile.n_students} learners · named misconceptions, symbolic grounding, and a verified recheck loop.</p><p class="fineprint">{escape(render_note)}</p></header>
-{benchmark_html}
-{validation_html}
-<section class="split"><article class="panel"><p class="eyebrow">CLASS PATTERN</p><h2>Who needs what next</h2>{_prevalence_chart(ranked_reteach, reteach_students)}</article><article class="panel"><p class="eyebrow">SYMPY GROUNDING</p><h2>What the system verified</h2><div class="metrics"><article class="metric"><p>Named misconceptions</p><strong>{named}</strong><small>responses with a named diagnosis</small></article><article class="metric"><p>Slips / no stable misconception</p><strong>{slips}</strong><small>not counted as reteach targets</small></article></div></article></section>
-<section class="panel"><p class="eyebrow">RETEACH PRIORITY</p><h2>Misconceptions ranked by affected learners</h2><ul class="ranked-list">{"".join(prevalence_rows) or '<li>No misconception matches were found.</li>'}</ul></section>
-<section><p class="eyebrow">EVIDENCE BY QUESTION</p><h2>Diagnosis breakdown</h2>{question_html}</section>
-<section class="panel"><p class="eyebrow">TEACHER REVIEW</p><h2>Questions worth a second look</h2><ul class="flag-list">{flag_html}</ul></section>
-<section><p class="eyebrow">ACTION PLAN</p><h2>Reteach plan</h2>{reteach_html}</section>
-<section class="panel recheck"><p class="eyebrow">ROUND-TRIP CHECK</p><h2>Verified recheck quiz</h2><pre>{escape(recheck_quiz_md)}</pre></section>
-</main></body></html>"""
-    out_html.write_text(html, encoding="utf-8")
-    markdown_path.write_text(markdown, encoding="utf-8")
+    out_html.write_text(report_html, encoding="utf-8")
+    out_html.with_suffix(".md").write_text(markdown, encoding="utf-8")

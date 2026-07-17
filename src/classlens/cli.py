@@ -134,6 +134,7 @@ def cmd_diagnose(args: argparse.Namespace) -> int:
         local_only=args.local_only,
         gpt_reteach=args.gpt_reteach,
         validation_summary=_load_validation_summary(),
+        factory_summary=_load_factory_summary(),
     )
     print(f"Wrote {args.out} and {args.out.with_suffix('.md')} for {n_students} students.")
     if args.local_only and args.gpt_reteach:
@@ -143,6 +144,17 @@ def cmd_diagnose(args: argparse.Namespace) -> int:
     else:
         print("Diagnosis includes GPT-5.6 rerank/verify, symbolic grounding, review flags, and one reteach plan.")
     return 0
+
+
+def _load_factory_summary() -> tuple[int, int, int] | None:
+    """Return real accepted, attempted, and rejected factory counts for the report."""
+    path = Path("data/factory_items.jsonl")
+    if not path.exists():
+        return None
+    records = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line]
+    accepted = sum(bool(record.get("verified")) for record in records)
+    attempts = len(records)
+    return accepted, attempts, attempts - accepted
 
 
 def _load_recheck_quiz() -> str:

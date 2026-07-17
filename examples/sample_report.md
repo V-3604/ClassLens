@@ -1,20 +1,16 @@
 # ClassLens class report
 
-Illustrative composition of real Eedi answers for 30 learners. This illustrative artifact was rendered in local-only mode; measured GPT-5.6 evidence is shown above.
+Illustrative composition of real Eedi answers for 30 learners. An illustrative composition of real Eedi answers, rendered in local-only mode. The measured GPT-5.6 hold-out evidence is shown below.
 
 ## Measured diagnosis quality
 
-Best three-hypothesis + GPT-5.6 arm (n=716): 41.1% @1 (95% CI 37.5%–44.7%) and 55.4% @3 (95% CI 51.8%–59.0%). Against local retrieval (7.5% @1; 95% CI 5.8%–9.7%), the measured lift is +33.5% (conservative 95% CI +27.8%–+38.9%).
+GPT-5.6 best arm: **41.1% @1** (95% CI 37.5%-44.7%) and **55.4% @3** on n=716; measured lift over local retrieval: **+33.5%**.
 
-Supplementary rerank-only decomposition: 30.7% @1 / 41.3% @3 on n=75; it is not the headline comparison.
+## Self-verification
 
-## Executable-misconception validation
+Grammar coverage: **41.1%** (106/258); in-grammar fidelity: **67.0%** (71/106); strict reproduction: **27.5%** (71/258).
 
-- Grammar coverage: **41.1%** (106/258).
-- In-grammar fidelity: **67.0%** (71/106).
-- Strict distractor reproduction: **27.5%** (71/258) = coverage × fidelity.
-
-Coverage (accepted by a rule grammar) times fidelity (reproduced after acceptance) equals the strict rate. Grammar misses remain in the strict denominator.
+Blind factory round-trip acceptance: **30.3%** (10/33); **23** attempts were visibly rejected.
 
 ## Class misconception profile
 
@@ -59,22 +55,22 @@ Write your answer in its simplest form.
 
 ## Teacher review flags
 
-- Question 29: Local fallback review: this item had the least certain wrong-answer diagnoses; check wording, key, and distractors before acting on it.
+- Question 29: Least-certain diagnoses in the class — review this item's wording, key, and distractors before reteaching.
 
 ## Reteach plan
 
 ## Believes multiplying two negatives gives a negative answer
 
 ### Worked example
-Start with one teacher-selected example that makes the named misconception visible. Ask learners to annotate each operation before calculating.
+Tempting wrong move: multiply the numbers 3 and 2, then keep a negative sign because both factors are negative. Correct the sign first: a negative times a negative is positive, so (-3)(-2)=+6. Check with the pattern (-3)(2)=-6, (-3)(1)=-3, (-3)(0)=0, (-3)(-1)=3, (-3)(-2)=6.
 
 ### Counterexample
-Contrast the tempting incorrect move with a value or representation that shows why it changes the result.
+(-1)(-1)=1, not -1. Using the distributive property, 0=(-1)(0)=(-1)[1+(-1)]=(-1)(1)+(-1)(-1)=-1+(-1)(-1), so (-1)(-1)=1.
 
 ### Practice
-- Name the operation or feature that matters before solving.
-- Solve a parallel item and explain why the tempting shortcut fails.
-- Create a check that would catch this misconception.
+- (-4)(-3)
+- (-7)(-2)
+- (-5)(-6)
 
 ### Verified recheck
 Evaluate (-6) * (-4). Correct answer: 24. Diagnostic distractor: -24.

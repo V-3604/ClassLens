@@ -79,6 +79,6 @@ def fallback_review_flag(
     mean_confidence, question_id, wrong = min(candidates)
     return BrokenQuestionFlag(
         question_id,
-        "Local fallback review: this item had the least certain wrong-answer diagnoses; check wording, key, and distractors before acting on it.",
+        "Least-certain diagnoses in the class — review this item's wording, key, and distractors before reteaching.",
         len(wrong) / len(per_question[question_id]),
     )

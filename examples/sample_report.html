@@ -1,26 +1,323 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>ClassLens · class report</title>
-<style>
-:root{--ink:#172033;--muted:#617084;--panel:#fff;--line:#dbe3eb;--navy:#143d59;--blue:#1376a5;--teal:#0d9b8a;--pale:#eef7fb;--amber:#b96800;--amber-bg:#fff4dd}*{box-sizing:border-box}body{margin:0;background:#f4f7fa;color:var(--ink);font:15px/1.5 Inter,Segoe UI,Arial,sans-serif}main{max-width:1180px;margin:auto;padding:32px 22px 54px}.hero{background:linear-gradient(120deg,#102e44,#176f8d);color:white;border-radius:20px;padding:34px 36px;margin-bottom:20px}.hero h1{font-size:38px;line-height:1;margin:6px 0 12px}.hero p{max-width:710px;margin:0;color:#d9edf5}.eyebrow{font-size:11px;font-weight:800;letter-spacing:.12em;margin:0;text-transform:uppercase;color:var(--blue)}.hero .eyebrow{color:#8de1de}.panel,.question,.reteach{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:24px;margin:18px 0;box-shadow:0 4px 12px #16324a0a}h2{margin:0 0 16px;font-size:23px}h3{margin:4px 0 8px;font-size:17px}h4{margin:17px 0 5px;font-size:13px;color:var(--navy)}.section-head{display:flex;align-items:center;justify-content:space-between;gap:12px}.badge{background:#dff3ef;color:#08756b;border-radius:99px;padding:5px 10px;font-size:12px;font-weight:800}.metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.metric{border:1px solid var(--line);border-radius:12px;padding:14px;background:#fbfdff}.metric.accent{border-color:#a5ddd5;background:#f1fbf9}.metric p,.metric small{display:block;margin:0;color:var(--muted)}.metric strong{display:block;font-size:28px;margin:4px 0;color:var(--navy)}.fineprint,.question-meta{color:var(--muted);font-size:13px}.split{display:grid;grid-template-columns:1.1fr .9fr;gap:18px}.chart{width:100%;height:auto;overflow:visible}.chart-label{font-size:12px;fill:#263647}.chart-track{fill:#e7eef3}.chart-fill{fill:#1376a5}.chart-count{font-size:13px;font-weight:800;fill:#143d59}.ranked-list,.flag-list{list-style:none;margin:0;padding:0}.ranked-list li,.flag-list li{border-top:1px solid var(--line);padding:12px 0;display:grid;gap:3px}.ranked-list li:first-child,.flag-list li:first-child{border-top:0}.ranked-list span,.flag-list span{color:var(--blue);font-weight:700}.ranked-list small,.flag-list small{color:var(--muted)}.question{padding:20px}.diagnosis{display:grid;grid-template-columns:1fr 1fr;gap:14px;border-top:1px solid var(--line);padding-top:13px;margin-top:13px}.diagnosis strong,.diagnosis small{display:block}.diagnosis small,.alternates span{color:var(--muted);font-size:12px}.answer{font-size:12px;font-weight:800;color:var(--blue);display:block}.alternates ol{margin:4px 0 0;padding-left:18px;font-size:13px}.recheck{background:var(--amber-bg);border-color:#f0d59f}.recheck h2{color:#8b4b00}.recheck pre{white-space:pre-wrap;font:inherit;margin:0}@media(max-width:800px){main{padding:16px}.hero{padding:28px 24px}.metrics,.split,.diagnosis{grid-template-columns:1fr}.hero h1{font-size:31px}}
-</style></head><body><main>
-<header class="hero"><p class="eyebrow">ClassLens · illustrative Eedi composition</p><h1>Turn wrong answers into tomorrow’s lesson.</h1><p>30 learners · named misconceptions, symbolic grounding, and a verified recheck loop.</p><p class="fineprint">This illustrative artifact was rendered in local-only mode; measured GPT-5.6 evidence is shown above.</p></header>
-<section class="panel"><div class="section-head"><div><p class="eyebrow">REAL EEDI HOLD-OUT</p><h2>Measured diagnosis quality</h2></div><span class="badge">n = 716</span></div><div class="metrics"><article class="metric "><p>Local retrieval @1</p><strong>7.5%</strong><small>95% CI 5.8%–9.7%; n=716</small></article><article class="metric accent"><p>GPT-5.6 best arm @1</p><strong>41.1%</strong><small>95% CI 37.5%–44.7%; n=716</small></article><article class="metric accent"><p>GPT-5.6 best arm @3</p><strong>55.4%</strong><small>95% CI 51.8%–59.0%; n=716</small></article><article class="metric accent"><p>Measured lift @1</p><strong>+33.5%</strong><small>Conservative 95% CI +27.8%–+38.9%</small></article></div><p class="fineprint">Supplementary rerank-only decomposition: 30.7% @1 / 41.3% @3 on n=75; it is not the headline comparison because it uses the smaller cached calibration subset.</p></section>
-<section class="panel"><p class="eyebrow">EXECUTABLE-MISCONCEPTION VALIDATION</p><h2>Can a named rule reproduce the real distractor?</h2><div class="metrics"><article class="metric "><p>Grammar coverage</p><strong>41.1%</strong><small>106/258 eligible Eedi items</small></article><article class="metric accent"><p>In-grammar fidelity</p><strong>67.0%</strong><small>71/106 accepted extractions</small></article><article class="metric accent"><p>Strict reproduction</p><strong>27.5%</strong><small>71/258 = coverage × fidelity</small></article></div><p class="fineprint">Coverage (accepted by a rule grammar) times fidelity (reproduced after acceptance) equals the strict rate. Grammar misses remain in the strict denominator.</p></section>
-<section class="split"><article class="panel"><p class="eyebrow">CLASS PATTERN</p><h2>Who needs what next</h2><svg class="chart" viewBox="0 0 575 310" role="img" aria-label="Students affected by misconception"><text x="0" y="20" class="chart-label"><tspan x="0" dy="0">Believes multiplying two negatives gives a negative answer</tspan></text><rect x="0" y="41" width="520" height="16" rx="8" class="chart-track"/><rect x="0" y="41" width="520" height="16" rx="8" class="chart-fill"/><text x="534" y="54" class="chart-count">14</text><text x="0" y="85" class="chart-label"><tspan x="0" dy="0">Does not know how to find the next term in a sequence</tspan></text><rect x="0" y="106" width="520" height="16" rx="8" class="chart-track"/><rect x="0" y="106" width="371" height="16" rx="8" class="chart-fill"/><text x="534" y="119" class="chart-count">10</text><text x="0" y="150" class="chart-label"><tspan x="0" dy="0">Does not know how to write a fraction - just given an</tspan><tspan x="0" dy="15">integer answer</tspan></text><rect x="0" y="186" width="520" height="16" rx="8" class="chart-track"/><rect x="0" y="186" width="371" height="16" rx="8" class="chart-fill"/><text x="534" y="199" class="chart-count">10</text><text x="0" y="230" class="chart-label"><tspan x="0" dy="0">Simplifies a fraction by adding or subtracting the same</tspan><tspan x="0" dy="15">amount from the numerator and denominator</tspan></text><rect x="0" y="266" width="520" height="16" rx="8" class="chart-track"/><rect x="0" y="266" width="297" height="16" rx="8" class="chart-fill"/><text x="534" y="279" class="chart-count">8</text></svg></article><article class="panel"><p class="eyebrow">SYMPY GROUNDING</p><h2>What the system verified</h2><div class="metrics"><article class="metric"><p>Named misconceptions</p><strong>52</strong><small>responses with a named diagnosis</small></article><article class="metric"><p>Slips / no stable misconception</p><strong>1</strong><small>not counted as reteach targets</small></article></div></article></section>
-<section class="panel"><p class="eyebrow">RETEACH PRIORITY</p><h2>Misconceptions ranked by affected learners</h2><ul class="ranked-list"><li><strong>Believes multiplying two negatives gives a negative answer</strong><span>14 students · 47%</span><small>Amina C., Carmen R., Elena M., Gavin T., Isaac W., Lena G., Nora H., Priya V., Riley F., Theo I., Victor Z., Xavier Q., Avery P., Casey R.</small></li><li><strong>Does not know how to find the next term in a sequence</strong><span>10 students · 33%</span><small>Amina C., DeShawn P., Gavin T., Kai B., Omar J., Theo I., Xavier Q., Blake C., Casey R., Drew M.</small></li><li><strong>Does not know how to write a fraction - just given an integer answer</strong><span>10 students · 33%</span><small>Carmen R., Farah K., Isaac W., Lena G., Omar J., Riley F., Willow Y., Zane U., Blake C., Drew M.</small></li><li><strong>Simplifies a fraction by adding or subtracting the same amount from the numerator  and denominator</strong><span>8 students · 27%</span><small>Brandon L., DeShawn P., Gavin T., Jules N., Mateo D., Priya V., Sofia E., Yara X.</small></li></ul></section>
-<section><p class="eyebrow">EVIDENCE BY QUESTION</p><h2>Diagnosis breakdown</h2><article class="question"><p class="eyebrow">QUESTION 27</p><h3>A student thinks multiplying two negative numbers gives a negative answer. Evaluate (-6) * (-4).</h3><p class="question-meta">14 incorrect response(s)</p><div class="diagnosis"><div><span class="answer">Answer: B</span><strong>Believes multiplying two negatives gives a negative answer</strong><small>Retrieval match score: 85%; 14 learner(s)</small></div><div class="alternates"><span>Ranked alternates</span><ol><li>Believes multiplying two positives gives a negative answer</li><li>Believes dividing a negative by a negative gives a negative answer</li></ol></div></div></article><article class="question"><p class="eyebrow">QUESTION 29</p><h3>Solve
-\[
-2 n+3 \leq 3 n-7
-\]</h3><p class="question-meta">10 incorrect response(s)</p><div class="diagnosis"><div><span class="answer">Answer: A</span><strong>Thinks the nth term is when the value of the term is n</strong><small>Retrieval match score: 68%; 6 learner(s)</small></div><div class="alternates"><span>Ranked alternates</span><ol><li>Assumes there are only 2 terms in the nth term formula for a quadratic sequence</li><li>Does not know how to solve linear equations involving fractions</li></ol></div></div><div class="diagnosis"><div><span class="answer">Answer: D</span><strong>Thinks the nth term is when the value of the term is n</strong><small>Retrieval match score: 67%; 4 learner(s)</small></div><div class="alternates"><span>Ranked alternates</span><ol><li>Does not think that -n + n = 0</li><li>Assumes a negative number is not rational</li></ol></div></div></article><article class="question"><p class="eyebrow">QUESTION 38</p><h3>Write this as a single fraction as simply as possible:
-\(
-\frac{3}{2 x}+\frac{4}{x}
-\)</h3><p class="question-meta">10 incorrect response(s)</p><div class="diagnosis"><div><span class="answer">Answer: B</span><strong>Does not know how to write a fraction - just given an integer answer</strong><small>Retrieval match score: 77%; 10 learner(s)</small></div><div class="alternates"><span>Ranked alternates</span><ol><li>Simplifies a fraction by adding or subtracting the same amount from the numerator  and denominator</li><li>Converts a fraction to a percentage by writing the numerator followed by the denominator</li></ol></div></div></article><article class="question"><p class="eyebrow">QUESTION 86</p><h3>Work out:
-\(
-\frac{4}{11}+\frac{7}{11}
-\)
-Write your answer in its simplest form.</h3><p class="question-meta">8 incorrect response(s)</p><div class="diagnosis"><div><span class="answer">Answer: A</span><strong>Simplifies a fraction by adding or subtracting the same amount from the numerator  and denominator</strong><small>Retrieval match score: 72%; 4 learner(s)</small></div><div class="alternates"><span>Ranked alternates</span><ol><li>Does not know how to write a fraction - just given an integer answer</li><li>Mixes up the terms for the parts of a fraction</li></ol></div></div><div class="diagnosis"><div><span class="answer">Answer: B</span><strong>Simplifies a fraction by adding or subtracting the same amount from the numerator  and denominator</strong><small>Retrieval match score: 73%; 4 learner(s)</small></div><div class="alternates"><span>Ranked alternates</span><ol><li>When adding fractions, uses addition of the denominators as a common denominator</li><li>When asked to multiply fractions, uses the method for adding instead</li></ol></div></div></article><article class="question"><p class="eyebrow">QUESTION 189</p><h3>What is the \( 15 \) th term of this sequence? \( u_{n}=1-3 n \)</h3><p class="question-meta">10 incorrect response(s)</p><div class="diagnosis"><div><span class="answer">Answer: D</span><strong>Does not know how to find the next term in a sequence</strong><small>Retrieval match score: 75%; 10 learner(s)</small></div><div class="alternates"><span>Ranked alternates</span><ol><li>Thinks n=0 for the first term in a sequence</li><li>Thinks the nth term is when the value of the term is n</li></ol></div></div></article></section>
-<section class="panel"><p class="eyebrow">TEACHER REVIEW</p><h2>Questions worth a second look</h2><ul class="flag-list"><li><strong>Question 29</strong><span>Local fallback review: this item had the least certain wrong-answer diagnoses; check wording, key, and distractors before acting on it.</span><small>33% of recorded responses were incorrect</small></li></ul></section>
-<section><p class="eyebrow">ACTION PLAN</p><h2>Reteach plan</h2><article class="reteach"><p class="eyebrow">RETEACH TARGET</p><h3>Believes multiplying two negatives gives a negative answer</h3><h4>Worked example</h4><p>Start with one teacher-selected example that makes the named misconception visible. Ask learners to annotate each operation before calculating.</p><h4>Counterexample</h4><p>Contrast the tempting incorrect move with a value or representation that shows why it changes the result.</p><h4>Practice</h4><ol><li>Name the operation or feature that matters before solving.</li><li>Solve a parallel item and explain why the tempting shortcut fails.</li><li>Create a check that would catch this misconception.</li></ol><h4>Verified recheck</h4><p>Evaluate (-6) * (-4). Correct answer: 24. Diagnostic distractor: -24.</p></article></section>
-<section class="panel recheck"><p class="eyebrow">ROUND-TRIP CHECK</p><h2>Verified recheck quiz</h2><pre>Only misconceptions with executable rules are eligible for a factory-generated recheck item. Duplicate rule targets are omitted.
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>ClassLens &middot; class report</title><style>
+/* ============================================================
+   ClassLens report — dark editorial redesign
+   Fully self-contained: no webfonts, no CDN, no libraries, no
+   network requests. Renders identically offline / via htmlpreview.
+   Dark is the single permanent theme (no prefers-color-scheme).
+   ALL content is visible without JS; JS only ADDS entrance motion.
+   Data-bound regions are marked with  DATA:  comments for the
+   mechanical port back into src/classlens/report.py.
+   ============================================================ */
+:root{
+  /* surfaces — warm near-black with layered elevation, not flat charcoal */
+  --paper:#100f0d;
+  --card:#1a1915;
+  --card-2:#211f19;        /* elevated surface (measurement hero) */
+  --track:#24221c;
+  /* ink — all pairs verified >= WCAG AA on card and page */
+  --ink:#f2f0e8;           /* 15.4:1 on card */
+  --ink-2:#bdb8ab;         /* 8.9:1  on card */
+  --muted:#928d81;         /* 5.3:1  on card */
+  --line:#2a2822;
+  --line-2:#39362e;
+  /* accent (validated dark categorical) + a positive + a review amber */
+  --accent:#0da583;        /* mark fill; 5.6:1 on card */
+  --accent-ink:#2fbf9c;    /* small text / eyebrows; 7.6:1 on card */
+  --accent-soft:#5cc0ab;   /* the top-3 halo (lighter teal) */
+  --accent-wash:#17271f;
+  --pos:#46a758;           /* the GPT-5.6 lift */
+  --pos-bright:#5cbf6d;    /* lift text; 7.7:1 on card */
+  --pos-wash:#182a1b;
+  --amber:#d9a520;         /* teacher-review flag; 7.8:1 on card */
+  --amber-wash:#241f12;
+  --amber-line:#4a3f1e;
+  --mark-gray:#514d44;     /* de-emphasis mark: the "before" baseline */
+  --hair:rgba(255,255,255,.06);
+  --shadow:0 1px 0 rgba(255,255,255,.045) inset,0 2px 4px rgba(0,0,0,.35),0 16px 36px -22px rgba(0,0,0,.7);
+  --shadow-lg:0 1px 0 rgba(255,255,255,.06) inset,0 4px 12px rgba(0,0,0,.45),0 34px 66px -30px rgba(0,0,0,.85);
+  --serif:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,"Times New Roman",serif;
+  --sans:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --mono:ui-monospace,"Cascadia Code",Consolas,"SF Mono",Menlo,monospace;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{
+  margin:0;color:var(--ink);
+  background:var(--paper);
+  background-image:
+    radial-gradient(120% 70% at 50% -8%, #17160f 0%, transparent 55%),
+    radial-gradient(90% 50% at 92% 4%, rgba(13,165,131,.05) 0%, transparent 60%);
+  background-attachment:fixed;
+  font:16px/1.6 var(--sans);
+  -webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;
+}
+
+/* ---- scroll progress (JS-only chrome; invisible without JS) ---- */
+.progress{position:fixed;top:0;left:0;right:0;height:3px;z-index:60;display:none;pointer-events:none;background:rgba(255,255,255,.04)}
+.js .progress{display:block}
+.progress span{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--accent),var(--accent-ink))}
+
+/* ---- masthead ---- */
+.masthead{border-bottom:1px solid var(--line);background:linear-gradient(180deg,rgba(255,255,255,.015),transparent)}
+.masthead-inner{max-width:1024px;margin:0 auto;padding:18px 28px;display:flex;justify-content:space-between;align-items:baseline;gap:16px}
+.wordmark{font-family:var(--serif);font-weight:700;font-size:20px;letter-spacing:-.01em;display:flex;align-items:center;gap:9px}
+.wordmark i{width:11px;height:11px;background:var(--accent);border-radius:3px;flex:none;box-shadow:0 0 0 3px rgba(13,165,131,.16)}
+.masthead-meta{font-size:13px;color:var(--muted)}
+
+main{max-width:1024px;margin:0 auto;padding:0 28px 120px}
+
+/* ---- typography ---- */
+.eyebrow{font-size:11.5px;font-weight:700;letter-spacing:.15em;text-transform:uppercase;color:var(--accent-ink);margin:0 0 10px}
+h1{font-family:var(--serif);font-weight:700;font-size:clamp(38px,5.4vw,55px);line-height:1.04;letter-spacing:-.015em;margin:10px 0 18px;max-width:20ch}
+h2{font-family:var(--serif);font-weight:700;font-size:clamp(25px,3vw,31px);line-height:1.14;letter-spacing:-.01em;margin:0 0 6px}
+h3{font-size:17.5px;font-weight:650;line-height:1.35;margin:0 0 6px}
+h4{font-size:12px;font-weight:700;letter-spacing:.11em;text-transform:uppercase;color:var(--accent-ink);margin:22px 0 6px}
+.lede{font-size:19px;line-height:1.55;color:var(--ink-2);max-width:56ch;margin:0 0 10px}
+.fineprint{font-size:13px;line-height:1.55;color:var(--muted);margin:12px 0 0;max-width:80ch}
+.num{font-variant-numeric:tabular-nums}
+.section-sub{color:var(--ink-2);font-size:15px;margin:2px 0 0;max-width:66ch}
+
+/* ---- section rhythm — ~one viewport per beat for clean video framing ---- */
+section.block{margin-top:96px;padding-top:44px;border-top:1px solid var(--line);scroll-margin-top:24px}
+.section-head{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;flex-wrap:wrap;margin-bottom:28px}
+
+/* ---- chips / badges ---- */
+.chip{display:inline-block;font-size:12px;font-weight:650;padding:4px 11px;border-radius:99px;border:1px solid var(--line-2);color:var(--ink-2);background:var(--card);white-space:nowrap}
+.chip.accent{border-color:transparent;background:var(--accent-wash);color:var(--accent-ink)}
+.chip.flag{border-color:var(--amber-line);background:var(--amber-wash);color:var(--amber)}
+
+/* ---- cards ---- */
+.panel{background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow)}
+
+/* ============================================================
+   MATH TYPESETTING  (self-contained; rule-based; see port note)
+   \frac{A}{B} -> span.frac(.num/.den) ; _{x} -> <sub> ;
+   \leq -> ≤  \geq -> ≥  * -> ×  / -> ÷  - -> −  (minus glyph) ;
+   variables -> span.mvar (italic) ; operators -> span.op (spacing).
+   ============================================================ */
+.math{font-family:var(--serif);white-space:nowrap}
+.math .mvar,.mvar{font-style:italic}
+.math .op{padding:0 .26em}
+.math sub{font-style:italic;font-size:.72em;line-height:0}
+.frac{display:inline-flex;flex-direction:column;align-items:center;vertical-align:middle;margin:0 .16em}
+.frac>.num{padding:0 .42em .05em;line-height:1.12}
+.frac>.den{padding:.05em .42em 0;line-height:1.12;border-top:1.5px solid currentColor}
+.math-display{font-family:var(--serif);font-size:clamp(21px,2.4vw,26px);line-height:1;color:var(--ink);
+  display:flex;align-items:center;flex-wrap:wrap;gap:2px .05em;margin:16px 0 4px}
+.math-display .frac{font-size:.92em}
+.q-note{font-size:14.5px;color:var(--muted);margin:12px 0 0}
+
+/* ---- hero ---- */
+.hero{padding:60px 0 0}
+.hero .fineprint{max-width:66ch}
+
+/* ---- headline measurement panel (the peak) ---- */
+.measure{position:relative;overflow:hidden;margin-top:40px;padding:38px 42px 34px;
+  background:linear-gradient(180deg,var(--card-2),var(--card));border:1px solid var(--line-2);
+  box-shadow:var(--shadow-lg)}
+.measure::before{content:"";position:absolute;top:0;left:0;right:0;height:1px;
+  background:linear-gradient(90deg,transparent,rgba(47,191,156,.55),transparent)}
+.measure::after{content:"";position:absolute;top:-45%;right:-8%;width:56%;height:130%;pointer-events:none;
+  background:radial-gradient(closest-side,rgba(13,165,131,.10),transparent 72%)}
+.measure>*{position:relative}
+.measure-head{display:flex;align-items:baseline;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:28px}
+.measure-head .eyebrow{margin:0}
+.measure-title{font-family:var(--serif);font-weight:700;font-size:23px;letter-spacing:-.01em;margin:4px 0 0}
+.stats{display:flex;flex-wrap:wrap;gap:0;margin:0 -18px}
+.stat{padding:2px 30px 6px;border-left:1px solid var(--line)}
+.stat:first-child{border-left:0}
+.stat .label{font-size:13px;color:var(--ink-2);margin:0 0 8px}
+.stat .value{font-size:clamp(44px,5.6vw,62px);font-weight:650;line-height:.95;letter-spacing:-.025em;font-variant-numeric:tabular-nums}
+.stat.lift .value{color:var(--pos-bright)}
+.stat .ci{font-size:12.5px;color:var(--muted);margin:10px 0 0;font-variant-numeric:tabular-nums}
+
+/* before / after bars + lift bracket */
+.compare{margin-top:32px;border-top:1px solid var(--line);padding-top:26px}
+.bar-row,.lift-row,.scale-row{display:grid;grid-template-columns:224px 1fr 92px;gap:16px;align-items:center}
+.bar-row{margin:14px 0}
+.bar-label{font-size:14px;color:var(--ink-2);line-height:1.34}
+.bar-label strong{color:var(--ink);font-weight:650}
+.bar-track{position:relative;height:18px;background:var(--track);border-radius:0 9px 9px 0;box-shadow:inset 0 0 0 1px rgba(255,255,255,.03)}
+.bar-fill{position:absolute;left:0;top:0;bottom:0;border-radius:0 5px 5px 0;background:var(--accent)}
+.bar-fill.gray{background:var(--mark-gray)}
+.bar-fill.soft{background:var(--accent-soft)}
+.bar-val{font-size:17px;font-weight:650;font-variant-numeric:tabular-nums;text-align:right}
+.bar-val small{display:block;font-weight:500;font-size:11.5px;color:var(--muted);margin-top:1px}
+.lift-row{margin-top:2px}
+.lift-bracket{position:relative;height:34px}
+.lift-span{position:absolute;top:5px;height:8px;box-sizing:border-box;border:1.5px solid var(--pos);border-bottom:0;border-radius:3px 3px 0 0}
+.lift-span em{position:absolute;left:50%;top:11px;transform:translateX(-50%);white-space:nowrap;font-style:normal;font-size:12.5px;font-weight:600;color:var(--pos-bright)}
+.lift-span em b{font-weight:750}
+.scale-row{margin-top:2px}
+.scale{display:flex;justify-content:space-between;font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+.key{display:flex;gap:18px;margin-top:16px;font-size:12.5px;color:var(--ink-2);flex-wrap:wrap}
+.key i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+
+/* ---- verification section ---- */
+.verify-grid{display:grid;grid-template-columns:1.12fr .88fr;gap:20px}
+.verify-grid .panel{padding:28px 30px}
+.equation{display:grid;grid-template-columns:1fr 22px 1fr 22px 1.05fr;gap:12px;align-items:start;margin:20px 0 4px}
+.eq-term{min-width:0}
+.eq-term .value{font-size:clamp(26px,2.6vw,33px);font-weight:650;line-height:1;letter-spacing:-.015em;font-variant-numeric:tabular-nums}
+.eq-term .value.accented{color:var(--accent-ink)}
+.eq-term .label{font-size:12.5px;color:var(--ink-2);margin:7px 0 2px}
+.eq-term .detail{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.eq-op{font-size:26px;color:var(--muted);line-height:1.15;padding-top:4px;text-align:center}
+.funnel{margin-top:22px;display:grid;gap:11px}
+.funnel-row{display:grid;grid-template-columns:1fr;gap:6px}
+.funnel-row .bar-track{border-radius:0 9px 9px 0;height:16px}
+.funnel-row .meta{display:flex;justify-content:space-between;font-size:12.5px;color:var(--ink-2)}
+.funnel-row .meta b{font-variant-numeric:tabular-nums;color:var(--ink)}
+/* factory waffle: 33 attempts, each cell one generated item */
+.waffle{display:grid;grid-template-columns:repeat(11,1fr);gap:6px;margin:20px 0 12px;max-width:264px}
+.cell{aspect-ratio:1;border-radius:4px;background:var(--accent);box-shadow:0 0 0 1px rgba(13,165,131,.35) inset}
+.cell.rej{background:transparent;border:1.5px solid var(--line-2);box-shadow:none;position:relative}
+.cell.rej::after{content:"";position:absolute;inset:3px;background:
+  linear-gradient(45deg,transparent 43%,var(--line-2) 43%,var(--line-2) 57%,transparent 57%)}
+.factory-stat{display:flex;align-items:baseline;gap:13px;margin-top:18px}
+.factory-stat .value{font-size:36px;font-weight:650;letter-spacing:-.02em;font-variant-numeric:tabular-nums;line-height:1}
+.factory-stat .detail{font-size:13px;color:var(--ink-2);font-variant-numeric:tabular-nums}
+
+/* ---- class pattern ---- */
+.class-grid{display:grid;grid-template-columns:1fr 292px;gap:20px;align-items:start}
+.class-grid .panel{padding:28px 30px}
+.ranked{list-style:none;margin:8px 0 0;padding:0}
+.ranked li{display:grid;grid-template-columns:34px 1fr;gap:4px 14px;padding:18px 0;border-top:1px solid var(--line)}
+.ranked li:first-child{border-top:0;padding-top:6px}
+.rank-no{grid-row:span 3;font-family:var(--serif);font-style:italic;font-size:22px;color:var(--muted);line-height:1.2}
+.ranked .rank-head{display:flex;justify-content:space-between;align-items:baseline;gap:16px}
+.ranked .rank-head strong{font-weight:650;line-height:1.35}
+.rank-count{font-size:13px;font-weight:650;color:var(--accent-ink);white-space:nowrap;font-variant-numeric:tabular-nums}
+.ranked .bar-track{height:12px;margin:8px 0 2px;border-radius:0 6px 6px 0}
+.ranked small{color:var(--muted);font-size:12.5px;line-height:1.55}
+.side-stats{display:grid;gap:0}
+.side-stat{padding:16px 0;border-top:1px solid var(--line)}
+.side-stat:first-of-type{border-top:0;padding-top:4px}
+.side-stat .value{font-size:42px;font-weight:650;line-height:1;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.side-stat .label{font-size:13.5px;color:var(--ink-2);margin:8px 0 0}
+.side-stat .detail{font-size:12px;color:var(--muted);margin:2px 0 0}
+
+/* ---- evidence by question ---- */
+.question{padding:26px 30px;margin:16px 0}
+.q-head{display:flex;justify-content:space-between;align-items:baseline;gap:14px;flex-wrap:wrap;margin-bottom:12px}
+.q-id{font-size:12px;font-weight:700;letter-spacing:.13em;text-transform:uppercase;color:var(--accent-ink)}
+.q-meta{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums;display:inline-flex;align-items:center;gap:10px}
+.q-text{font-family:var(--serif);font-size:18.5px;line-height:1.45;margin:0;max-width:66ch}
+.diagnosis{display:grid;grid-template-columns:1.05fr .95fr;gap:10px 28px;border-top:1px solid var(--line);padding-top:16px;margin-top:18px}
+.answer{display:inline-block;font-family:var(--mono);font-size:11.5px;font-weight:700;letter-spacing:.06em;color:var(--accent-ink);background:var(--accent-wash);border-radius:6px;padding:3px 9px;margin-bottom:9px}
+.diagnosis strong{display:block;font-weight:650;line-height:1.4}
+.diagnosis .score{display:block;font-size:12.5px;color:var(--muted);margin-top:6px;font-variant-numeric:tabular-nums}
+.alternates span{display:block;font-size:11.5px;font-weight:700;letter-spacing:.11em;text-transform:uppercase;color:var(--muted);margin-bottom:6px}
+.alternates ol{margin:0;padding-left:19px;font-size:14px;color:var(--ink-2);line-height:1.5}
+.alternates li{margin:3px 0}
+
+/* ---- teacher review ---- */
+.review .panel{border-color:var(--amber-line);background:linear-gradient(180deg,rgba(217,165,32,.05),transparent),var(--amber-wash);padding:26px 30px}
+.flag-list{list-style:none;margin:0;padding:0}
+.flag-list li{display:grid;gap:5px;padding:14px 0;border-top:1px solid var(--amber-line)}
+.flag-list li:first-child{border-top:0;padding-top:0}
+.flag-list strong{font-weight:650}
+.flag-list .reason{color:var(--ink-2);font-size:14.5px;line-height:1.55}
+.flag-list small{color:var(--muted);font-size:12.5px;font-variant-numeric:tabular-nums}
+
+/* ---- reteach plan ---- */
+.reteach{padding:28px 32px;margin:16px 0;border-left:3px solid var(--accent)}
+.reteach h3{font-family:var(--serif);font-size:21px;font-weight:700;letter-spacing:-.01em;margin-top:2px}
+.reteach p{margin:4px 0 0;color:var(--ink-2);max-width:72ch;line-height:1.62}
+.reteach ol{margin:4px 0 0;padding-left:20px;color:var(--ink-2);line-height:1.62;max-width:72ch}
+.reteach ol li{margin:7px 0}
+.reteach .math{color:var(--ink)}
+
+/* ---- recheck quiz ---- */
+.recheck .panel{border-color:var(--amber-line);background:linear-gradient(180deg,rgba(217,165,32,.05),transparent),var(--amber-wash);padding:24px 28px}
+.recheck pre{white-space:pre-wrap;font:13.5px/1.65 var(--mono);margin:0;color:var(--ink)}
+
+/* ---- footer ---- */
+footer{margin-top:100px;padding-top:22px;border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
+
+/* ============================================================
+   Motion — additive only. Without JS (no .js on <html>) or under
+   prefers-reduced-motion, everything below is inert and fully shown.
+   ============================================================ */
+.js .reveal{opacity:0;transform:translateY(18px);transition:opacity .7s ease,transform .7s cubic-bezier(.22,.61,.36,1);transition-delay:var(--d,0s)}
+.js .reveal.in{opacity:1;transform:none}
+.js .grow .bar-fill{transform:scaleX(0);transform-origin:left center;transition:transform .75s cubic-bezier(.22,.61,.36,1);transition-delay:var(--d,0s)}
+.js .grow.in .bar-fill{transform:scaleX(1)}
+.js .grow .lift-span{opacity:0;transition:opacity .5s ease;transition-delay:.72s}
+.js .grow.in .lift-span{opacity:1}
+.js .grow .cell{opacity:0;transform:scale(.72);transition:opacity .32s ease,transform .32s ease;transition-delay:calc(var(--i,0)*20ms + .12s)}
+.js .grow.in .cell{opacity:1;transform:none}
+@media (prefers-reduced-motion: reduce){
+  html{scroll-behavior:auto}
+  .js .reveal,.js .grow .bar-fill,.js .grow .lift-span,.js .grow .cell{opacity:1!important;transform:none!important;transition:none!important}
+}
+
+/* ---- responsive ---- */
+@media (max-width: 880px){
+  .verify-grid,.class-grid{grid-template-columns:1fr}
+  .stats{margin:0;flex-direction:column;gap:8px}
+  .stat{border-left:0;padding:10px 0}
+  .bar-row,.lift-row,.scale-row{grid-template-columns:1fr 78px}
+  .bar-row .bar-label{grid-column:1/-1;margin-bottom:-6px}
+  .lift-row>.lift-bracket,.scale-row>.scale{grid-column:1;grid-row:1}
+  .lift-row>span,.scale-row>span{display:none}
+  .diagnosis{grid-template-columns:1fr}
+  .measure{padding:28px 22px}
+  main,.masthead-inner{padding-left:20px;padding-right:20px}
+  .hero{padding-top:40px}
+  h1{font-size:clamp(34px,8vw,44px)}
+}
+
+/* ---- print (ink-friendly paper; not a screen theme) ---- */
+@media print{
+  :root{--paper:#fff;--card:#fff;--card-2:#fff;--ink:#111;--ink-2:#333;--muted:#555;
+    --line:#ddd;--line-2:#ccc;--track:#eee;--accent:#0a7a63;--accent-ink:#0a6b57;
+    --accent-soft:#7fd0be;--pos:#1a7f37;--pos-bright:#1a7f37;--amber:#8a6a10;
+    --shadow:none;--shadow-lg:none}
+  body{background:#fff}
+  .measure::after,.progress{display:none!important}
+  .js .reveal,.js .grow .bar-fill,.js .grow .lift-span,.js .grow .cell{opacity:1!important;transform:none!important;transition:none!important}
+  section.block{margin-top:34px;padding-top:20px}
+  .panel,.question,.reteach{box-shadow:none;break-inside:avoid}
+  .hero{padding-top:12px}.measure{margin-top:16px}
+  a{color:inherit;text-decoration:none}
+}
+</style></head>
+<body><div class="progress" aria-hidden="true"><span id="progress-fill"></span></div><header class="masthead"><div class="masthead-inner"><span class="wordmark"><i></i>ClassLens</span><!-- DATA: render meta --><span class="masthead-meta">Class report &middot; 30 learners</span></div></header><main>
+<section class="hero"><div class="reveal"><p class="eyebrow">ClassLens &middot; illustrative Eedi composition</p><h1>Turn wrong answers into tomorrow&rsquo;s lesson.</h1><p class="lede">30 learners &middot; named misconceptions, symbolic grounding, and a verified recheck loop.</p><p class="fineprint">An illustrative composition of real Eedi answers, rendered in local-only mode. The measured GPT-5.6 hold-out evidence is shown below.</p></div><!-- DATA: benchmark metrics (BenchmarkResult) -->
+  <div class="panel measure reveal grow" style="--d:.12s">
+    <div class="measure-head"><div><p class="eyebrow">Real Eedi hold-out</p><p class="measure-title">Measured diagnosis quality</p></div><span class="chip accent num">n = 716</span></div>
+    <div class="stats">
+      <div class="stat"><p class="label">GPT-5.6 best arm @1</p><p class="value num"><span class="count" data-target="41.1">41.1</span>%</p><p class="ci">95% CI 37.5%&ndash;44.7%; n=716</p></div>
+      <div class="stat"><p class="label">GPT-5.6 best arm @3</p><p class="value num"><span class="count" data-target="55.4">55.4</span>%</p><p class="ci">95% CI 51.8%&ndash;59.0%; n=716</p></div>
+      <div class="stat lift"><p class="label">Measured lift @1</p><p class="value num">+<span class="count" data-target="33.5">33.5</span>%</p><p class="ci">Conservative 95% CI +27.8%&ndash;+38.9%</p></div>
+    </div>
+    <div class="compare grow">
+      <div class="bar-row"><div class="bar-label"><strong>Local retrieval</strong><br>embedding retrieval alone</div><div class="bar-track"><div class="bar-fill gray" style="width:7.5%"></div></div><div class="bar-val num"><span class="count" data-target="7.5">7.5</span>%<small>@1 &middot; CI 5.8%&ndash;9.7%</small></div></div>
+      <div class="bar-row"><div class="bar-label"><strong>GPT-5.6 best arm</strong><br>three-hypothesis rerank + verify</div><div class="bar-track"><div class="bar-fill soft" style="left:calc(41.1% + 2px);width:calc(14.4% - 2px);--d:.28s"></div><div class="bar-fill" style="width:41.1%"></div></div><div class="bar-val num"><span class="count" data-target="41.1">41.1</span>%<small>@3 55.4%</small></div></div>
+      <div class="lift-row" aria-hidden="true"><span></span><div class="lift-bracket"><span class="lift-span" style="left:7.5%;width:33.5%"><em><b>+33.5 pts</b> GPT-5.6 lift</em></span></div><span></span></div>
+      <div class="scale-row" aria-hidden="true"><span></span><div class="scale"><span>0</span><span>25</span><span>50</span><span>75</span><span>100%</span></div><span></span></div>
+      <div class="key"><span><i style="background:var(--accent)"></i>correct in top 1</span><span><i style="background:var(--accent-soft)"></i>correct in top 3</span><span><i style="background:var(--mark-gray)"></i>local baseline</span></div>
+    </div>
+    <p class="fineprint">Supplementary rerank-only decomposition: 30.7% @1 / 41.3% @3 on n=75; it is not the headline comparison because it uses the smaller cached calibration subset.</p>
+  </div></section>
+<section class="block reveal"><div class="section-head"><div><p class="eyebrow">Self-verification</p><h2>The system checks its own work</h2><p class="section-sub">Named misconceptions are compiled to executable buggy-math rules, and every generated recheck item must survive a blind round trip &mdash; or it is rejected.</p></div></div><div class="verify-grid"><!-- DATA: validation summary (eligible / grammar_matched / strict_reproduced) -->
+    <article class="panel grow"><p class="eyebrow">Executable-misconception validation</p><h3>Can a named rule reproduce the real distractor?</h3>
+      <div class="equation"><div class="eq-term"><p class="value num">41.1%</p><p class="label">Grammar coverage</p><p class="detail">106/258 eligible Eedi items</p></div><span class="eq-op">&times;</span><div class="eq-term"><p class="value num">67.0%</p><p class="label">In-grammar fidelity</p><p class="detail">71/106 accepted extractions</p></div><span class="eq-op">=</span><div class="eq-term"><p class="value accented num"><span class="count" data-target="27.5">27.5</span>%</p><p class="label">Strict reproduction</p><p class="detail">71/258 = coverage &times; fidelity</p></div></div>
+      <div class="funnel"><div class="funnel-row"><div class="meta"><span>Eligible Eedi items</span><b>258</b></div><div class="bar-track"><div class="bar-fill gray" style="width:100%"></div></div></div><div class="funnel-row"><div class="meta"><span>Accepted by a rule grammar</span><b>106</b></div><div class="bar-track"><div class="bar-fill soft" style="width:41.1%;--d:.15s"></div></div></div><div class="funnel-row"><div class="meta"><span>Rule reproduces the real distractor</span><b>71</b></div><div class="bar-track"><div class="bar-fill" style="width:27.5%;--d:.3s"></div></div></div></div>
+      <p class="fineprint">Coverage (accepted by a rule grammar) times fidelity (reproduced after acceptance) equals the strict rate. Grammar misses remain in the strict denominator.</p></article><!-- DATA: factory summary (accepted / attempts / rejected) -->
+    <article class="panel grow"><p class="eyebrow">Factory round-trip</p><h3>Every recheck item survives a blind round trip &mdash; or is rejected</h3><div class="waffle" role="img" aria-label="33 factory attempts: 10 accepted, 23 rejected"><div class="cell" style="--i:0"></div><div class="cell" style="--i:1"></div><div class="cell" style="--i:2"></div><div class="cell" style="--i:3"></div><div class="cell" style="--i:4"></div><div class="cell" style="--i:5"></div><div class="cell" style="--i:6"></div><div class="cell" style="--i:7"></div><div class="cell" style="--i:8"></div><div class="cell" style="--i:9"></div><div class="cell rej" style="--i:10"></div><div class="cell rej" style="--i:11"></div><div class="cell rej" style="--i:12"></div><div class="cell rej" style="--i:13"></div><div class="cell rej" style="--i:14"></div><div class="cell rej" style="--i:15"></div><div class="cell rej" style="--i:16"></div><div class="cell rej" style="--i:17"></div><div class="cell rej" style="--i:18"></div><div class="cell rej" style="--i:19"></div><div class="cell rej" style="--i:20"></div><div class="cell rej" style="--i:21"></div><div class="cell rej" style="--i:22"></div><div class="cell rej" style="--i:23"></div><div class="cell rej" style="--i:24"></div><div class="cell rej" style="--i:25"></div><div class="cell rej" style="--i:26"></div><div class="cell rej" style="--i:27"></div><div class="cell rej" style="--i:28"></div><div class="cell rej" style="--i:29"></div><div class="cell rej" style="--i:30"></div><div class="cell rej" style="--i:31"></div><div class="cell rej" style="--i:32"></div></div><div class="key"><span><i style="background:var(--accent)"></i>accepted &middot; 10</span><span><i style="background:transparent;box-shadow:0 0 0 1.5px var(--line-2) inset"></i>rejected &middot; 23</span></div><div class="factory-stat"><span class="value num"><span class="count" data-target="30.3">30.3</span>%</span><span class="detail">round-trip acceptance (10/33) across executable misconception targets; 23 attempts were visibly rejected.</span></div><p class="fineprint">GPT-5.6 writes the stem, SymPy computes the correct answer, an executable buggy-math rule generates the distractor, and the diagnosis engine must map that distractor back to the intended misconception blind &mdash; or the item is rejected and regenerated.</p></article></div></section>
+<section class="block reveal"><div class="section-head"><div><p class="eyebrow">Class pattern</p><h2>Who needs what next</h2><p class="section-sub">Misconceptions ranked by affected learners. Bars show real student counts, not estimates.</p></div></div><div class="class-grid"><article class="panel grow"><!-- DATA: ranked misconceptions + affected students --><ol class="ranked"><li><span class="rank-no num">1</span><div class="rank-head"><strong>Believes multiplying two negatives gives a negative answer</strong><span class="rank-count">14 students &middot; 47%</span></div><div class="bar-track"><div class="bar-fill" style="width:100.0%;--d:0.0s"></div></div><small>Amina C., Carmen R., Elena M., Gavin T., Isaac W., Lena G., Nora H., Priya V., Riley F., Theo I., Victor Z., Xavier Q., Avery P., Casey R.</small></li><li><span class="rank-no num">2</span><div class="rank-head"><strong>Does not know how to find the next term in a sequence</strong><span class="rank-count">10 students &middot; 33%</span></div><div class="bar-track"><div class="bar-fill" style="width:71.4%;--d:0.1s"></div></div><small>Amina C., DeShawn P., Gavin T., Kai B., Omar J., Theo I., Xavier Q., Blake C., Casey R., Drew M.</small></li><li><span class="rank-no num">3</span><div class="rank-head"><strong>Does not know how to write a fraction - just given an integer answer</strong><span class="rank-count">10 students &middot; 33%</span></div><div class="bar-track"><div class="bar-fill" style="width:71.4%;--d:0.2s"></div></div><small>Carmen R., Farah K., Isaac W., Lena G., Omar J., Riley F., Willow Y., Zane U., Blake C., Drew M.</small></li><li><span class="rank-no num">4</span><div class="rank-head"><strong>Simplifies a fraction by adding or subtracting the same amount from the numerator  and denominator</strong><span class="rank-count">8 students &middot; 27%</span></div><div class="bar-track"><div class="bar-fill" style="width:57.1%;--d:0.3s"></div></div><small>Brandon L., DeShawn P., Gavin T., Jules N., Mateo D., Priya V., Sofia E., Yara X.</small></li></ol></article><article class="panel"><p class="eyebrow">SymPy grounding</p><h3>What the system verified</h3><div class="side-stats"><div class="side-stat"><p class="value num">52</p><p class="label">Named misconceptions</p><p class="detail">responses with a named diagnosis</p></div><div class="side-stat"><p class="value num">1</p><p class="label">Slips / no stable misconception</p><p class="detail">not counted as reteach targets</p></div></div></article></div></section>
+<section class="block reveal"><div class="section-head"><div><p class="eyebrow">Evidence by question</p><h2>Diagnosis breakdown</h2><p class="section-sub">Each wrong answer maps to a named misconception, with the ranked alternates the system considered shown in full.</p></div></div><!-- DATA: per-question diagnosis groups --><article class="panel question reveal"><div class="q-head"><span class="q-id">Question 27</span><span class="q-meta">14 incorrect response(s)</span></div><p class="q-text">A student thinks multiplying two negative numbers gives a negative answer. Evaluate <span class="math">(<span class="op">&minus;</span>6) <span class="op">&times;</span> (<span class="op">&minus;</span>4)</span>.</p><div class="diagnosis"><div><span class="answer">Answer: B</span><strong>Believes multiplying two negatives gives a negative answer</strong><span class="score">Retrieval match score: 85%; 14 learner(s)</span></div><div class="alternates"><span>Ranked alternates</span><ol><li>Believes multiplying two positives gives a negative answer</li><li>Believes dividing a negative by a negative gives a negative answer</li></ol></div></div></article><!-- DATA: per-question diagnosis groups --><article class="panel question reveal"><div class="q-head"><span class="q-id">Question 29</span><span class="q-meta">10 incorrect response(s) <span class="chip flag">Flagged for review</span></span></div><p class="q-text">Solve
+</p><div class="math-display"><span class="math">2 <span class="mvar">n</span><span class="op">+</span>3 <span class="op">&le;</span> 3 <span class="mvar">n</span><span class="op">&minus;</span>7</span></div><p class="q-note"></p><div class="diagnosis"><div><span class="answer">Answer: A</span><strong>Thinks the nth term is when the value of the term is n</strong><span class="score">Retrieval match score: 68%; 6 learner(s)</span></div><div class="alternates"><span>Ranked alternates</span><ol><li>Assumes there are only 2 terms in the nth term formula for a quadratic sequence</li><li>Does not know how to solve linear equations involving fractions</li></ol></div></div><div class="diagnosis"><div><span class="answer">Answer: D</span><strong>Thinks the nth term is when the value of the term is n</strong><span class="score">Retrieval match score: 67%; 4 learner(s)</span></div><div class="alternates"><span>Ranked alternates</span><ol><li>Does not think that -n + n = 0</li><li>Assumes a negative number is not rational</li></ol></div></div></article><!-- DATA: per-question diagnosis groups --><article class="panel question reveal"><div class="q-head"><span class="q-id">Question 38</span><span class="q-meta">10 incorrect response(s)</span></div><p class="q-text">Write this as a single fraction as simply as possible:
+</p><div class="math-display"><span class="math"><span class="frac"><span class="num">3</span><span class="den">2 <span class="mvar">x</span></span></span><span class="op">+</span><span class="frac"><span class="num">4</span><span class="den"><span class="mvar">x</span></span></span></span></div><p class="q-note"></p><div class="diagnosis"><div><span class="answer">Answer: B</span><strong>Does not know how to write a fraction - just given an integer answer</strong><span class="score">Retrieval match score: 77%; 10 learner(s)</span></div><div class="alternates"><span>Ranked alternates</span><ol><li>Simplifies a fraction by adding or subtracting the same amount from the numerator  and denominator</li><li>Converts a fraction to a percentage by writing the numerator followed by the denominator</li></ol></div></div></article><!-- DATA: per-question diagnosis groups --><article class="panel question reveal"><div class="q-head"><span class="q-id">Question 86</span><span class="q-meta">8 incorrect response(s)</span></div><p class="q-text">Work out:
+</p><div class="math-display"><span class="math"><span class="frac"><span class="num">4</span><span class="den">11</span></span><span class="op">+</span><span class="frac"><span class="num">7</span><span class="den">11</span></span></span></div><p class="q-note">
+Write your answer in its simplest form.</p><div class="diagnosis"><div><span class="answer">Answer: A</span><strong>Simplifies a fraction by adding or subtracting the same amount from the numerator  and denominator</strong><span class="score">Retrieval match score: 72%; 4 learner(s)</span></div><div class="alternates"><span>Ranked alternates</span><ol><li>Does not know how to write a fraction - just given an integer answer</li><li>Mixes up the terms for the parts of a fraction</li></ol></div></div><div class="diagnosis"><div><span class="answer">Answer: B</span><strong>Simplifies a fraction by adding or subtracting the same amount from the numerator  and denominator</strong><span class="score">Retrieval match score: 73%; 4 learner(s)</span></div><div class="alternates"><span>Ranked alternates</span><ol><li>When adding fractions, uses addition of the denominators as a common denominator</li><li>When asked to multiply fractions, uses the method for adding instead</li></ol></div></div></article><!-- DATA: per-question diagnosis groups --><article class="panel question reveal"><div class="q-head"><span class="q-id">Question 189</span><span class="q-meta">10 incorrect response(s)</span></div><p class="q-text">What is the <span class="math">15</span> th term of this sequence? </p><div class="math-display"><span class="math"><span class="mvar">u</span><sub><span class="mvar">n</span></sub><span class="op">=</span>1<span class="op">&minus;</span>3 <span class="mvar">n</span></span></div><p class="q-note"></p><div class="diagnosis"><div><span class="answer">Answer: D</span><strong>Does not know how to find the next term in a sequence</strong><span class="score">Retrieval match score: 75%; 10 learner(s)</span></div><div class="alternates"><span>Ranked alternates</span><ol><li>Thinks n=0 for the first term in a sequence</li><li>Thinks the nth term is when the value of the term is n</li></ol></div></div></article></section>
+<section class="block reveal review"><div class="section-head"><div><p class="eyebrow" style="color:var(--amber)">Teacher review</p><h2>Questions worth a second look</h2></div></div><!-- DATA: broken-question flags --><div class="panel"><ul class="flag-list"><li><strong>Question 29</strong><span class="reason">Least-certain diagnoses in the class — review this item&#x27;s wording, key, and distractors before reteaching.</span><small>33% of recorded responses were incorrect</small></li></ul></div></section>
+<section class="block reveal"><div class="section-head"><div><p class="eyebrow">Action plan</p><h2>Reteach plan</h2></div></div><!-- DATA: reteach plans (ReteachPlan list) --><article class="panel reteach"><p class="eyebrow">GPT-5.6 reteach plan</p><h3>Believes multiplying two negatives gives a negative answer</h3><h4>Worked example</h4><p>Tempting wrong move: multiply the numbers 3 and 2, then keep a negative sign because both factors are negative. Correct the sign first: a negative times a negative is positive, so (-3)(-2)=+6. Check with the pattern (-3)(2)=-6, (-3)(1)=-3, (-3)(0)=0, (-3)(-1)=3, (-3)(-2)=6.</p><h4>Counterexample</h4><p>(-1)(-1)=1, not -1. Using the distributive property, 0=(-1)(0)=(-1)[1+(-1)]=(-1)(1)+(-1)(-1)=-1+(-1)(-1), so (-1)(-1)=1.</p><h4>Practice</h4><ol><li>(-4)(-3)</li><li>(-7)(-2)</li><li>(-5)(-6)</li></ol><h4>Verified recheck</h4><p>Evaluate <span class="math">(<span class="op">&minus;</span>6) <span class="op">&times;</span> (<span class="op">&minus;</span>4)</span>. Correct answer: 24. Diagnostic distractor: -24.</p></article></section>
+<section class="block reveal recheck"><div class="section-head"><div><p class="eyebrow" style="color:var(--amber)">Round-trip check</p><h2>Verified recheck quiz</h2></div></div><!-- DATA: recheck quiz markdown --><div class="panel"><pre>Only misconceptions with executable rules are eligible for a factory-generated recheck item. Duplicate rule targets are omitted.
 
 - Evaluate (-6) * (-4).
   Canonical expression: (-6) * (-4)
@@ -30,5 +327,70 @@ Write your answer in its simplest form.</h3><p class="question-meta">8 incorrect
 - Evaluate 1/2 + 1/3.
   Canonical expression: 1/2 + 1/3
   Correct answer: 5/6
-  Diagnostic distractor: 2/5</pre></section>
-</main></body></html>
+  Diagnostic distractor: 2/5</pre></div></section>
+<footer><span>ClassLens &middot; class report</span><span>Illustrative Eedi composition &middot; 30 learners</span></footer></main><script>
+/* Motion enhancement only. Without JS, or with prefers-reduced-motion,
+   the page is fully static and fully visible (no content is gated). */
+(function () {
+  "use strict";
+  if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  if (!("IntersectionObserver" in window)) return;
+
+  document.documentElement.classList.add("js");
+
+  var progressFill = document.getElementById("progress-fill");
+  function updateProgress() {
+    var max = document.documentElement.scrollHeight - window.innerHeight;
+    progressFill.style.width = (max > 0 ? (window.scrollY / max) * 100 : 0) + "%";
+  }
+  window.addEventListener("scroll", updateProgress, { passive: true });
+  window.addEventListener("resize", updateProgress, { passive: true });
+  updateProgress();
+
+  // Reset headline metrics to zero so they can count up on reveal.
+  var counters = Array.prototype.slice.call(document.querySelectorAll(".count"));
+  counters.forEach(function (el) {
+    var decimals = (el.dataset.target.split(".")[1] || "").length;
+    el.textContent = (0).toFixed(decimals);
+  });
+
+  function animateCount(el) {
+    if (el.dataset.done) return;
+    el.dataset.done = "1";
+    var target = parseFloat(el.dataset.target);
+    var decimals = (el.dataset.target.split(".")[1] || "").length;
+    var duration = 1100, start = null;
+    function step(ts) {
+      if (start === null) start = ts;
+      var p = Math.min((ts - start) / duration, 1);
+      var eased = 1 - Math.pow(1 - p, 3);
+      el.textContent = (target * eased).toFixed(decimals);
+      if (p < 1) requestAnimationFrame(step);
+      else el.textContent = el.dataset.target;
+    }
+    requestAnimationFrame(step);
+  }
+
+  var observer = new IntersectionObserver(function (entries) {
+    entries.forEach(function (entry) {
+      if (!entry.isIntersecting) return;
+      entry.target.classList.add("in");
+      Array.prototype.forEach.call(entry.target.querySelectorAll(".count"), animateCount);
+      observer.unobserve(entry.target);
+    });
+  }, { threshold: 0.15, rootMargin: "0px 0px -6% 0px" });
+
+  Array.prototype.forEach.call(document.querySelectorAll(".reveal, .grow"), function (el) {
+    observer.observe(el);
+  });
+
+  // Print / fallback: force every animated state to its final, visible value.
+  function finalize() {
+    Array.prototype.forEach.call(document.querySelectorAll(".reveal, .grow"), function (el) {
+      el.classList.add("in");
+    });
+    counters.forEach(function (el) { el.dataset.done = "1"; el.textContent = el.dataset.target; });
+  }
+  window.addEventListener("beforeprint", finalize);
+})();
+</script></body></html>
