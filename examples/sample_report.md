@@ -1,6 +1,6 @@
 # ClassLens class report
 
-Illustrative composition of real Eedi answers for 30 learners. This illustrative artifact was rendered in local-only mode; measured GPT-5.6 evidence is shown above.
+Illustrative composition of real Eedi answers for 30 learners. Diagnosis is rendered from local retrieval; the cached GPT-5.6 reteach plan below is the only runtime model call.
 
 ## Measured diagnosis quality
 
@@ -8,23 +8,30 @@ Best three-hypothesis + GPT-5.6 arm (n=716): 41.1% @1 (95% CI 37.5%–44.7%) and
 
 Supplementary rerank-only decomposition: 30.7% @1 / 41.3% @3 on n=75; it is not the headline comparison.
 
+## Executable-misconception validation
+
+- Strict distractor reproduction: **6.2%** (16/258).
+- Conditional reproduction among grammar-matched extractions: **55.2%** (16/29).
+
+The strict rate keeps grammar misses in the denominator; the conditional rate is a labeled secondary view limited to expressions accepted by a rule's intentionally narrow grammar.
+
 ## Class misconception profile
 
-- **Thinks a divide and a negative sign next to each other makes a minus** — 14 students (47%): Amina C., Brandon L., Carmen R., DeShawn P., Elena M., Farah K., Gavin T., Hana S., Isaac W., Jules N., Kai B., Lena G., Mateo D., Nora H.
-- **Does not know how to find the next term in a sequence** — 10 students (33%): Amina C., Brandon L., Carmen R., DeShawn P., Elena M., Farah K., Gavin T., Hana S., Isaac W., Jules N.
-- **Does not know how to write a fraction - just given an integer answer** — 10 students (33%): Amina C., Brandon L., Carmen R., DeShawn P., Elena M., Farah K., Gavin T., Hana S., Isaac W., Jules N.
-- **Thinks the nth term is when the value of the term is n** — 10 students (33%): Amina C., Brandon L., Carmen R., DeShawn P., Elena M., Farah K., Gavin T., Hana S., Isaac W., Jules N.
-- **Simplifies a fraction by adding or subtracting the same amount from the numerator  and denominator** — 8 students (27%): Amina C., Brandon L., Carmen R., DeShawn P., Elena M., Farah K., Gavin T., Hana S.
+- **Believes multiplying two negatives gives a negative answer** — 14 students (47%): Amina C., Carmen R., Elena M., Gavin T., Isaac W., Lena G., Nora H., Priya V., Riley F., Theo I., Victor Z., Xavier Q., Avery P., Casey R.
+- **Does not know how to find the next term in a sequence** — 10 students (33%): Amina C., DeShawn P., Gavin T., Kai B., Omar J., Theo I., Xavier Q., Blake C., Casey R., Drew M.
+- **Does not know how to write a fraction - just given an integer answer** — 10 students (33%): Carmen R., Farah K., Isaac W., Lena G., Omar J., Riley F., Willow Y., Zane U., Blake C., Drew M.
+- **Thinks the nth term is when the value of the term is n** — 10 students (33%): Amina C., DeShawn P., Hana S., Jules N., Nora H., Quinn A., Uma O., Xavier Q., Avery P., Drew M.
+- **Simplifies a fraction by adding or subtracting the same amount from the numerator  and denominator** — 8 students (27%): Brandon L., DeShawn P., Gavin T., Jules N., Mateo D., Priya V., Sofia E., Yara X.
 
 ## Symbolic grounding
 
 - Named misconception diagnoses: 52
-- Symbolically identified slips / non-misconception responses: 0
+- Symbolically identified slips / non-misconception responses: 1
 
 ## Per-question breakdown
 
-### Question 27: If \( d=-2 \) what is the value of \( 10-2 d \) ?
-- Answer `B`: **Thinks a divide and a negative sign next to each other makes a minus** (GPT-5.6 confidence 70%; 14 learner(s)). Alternates: Assumes a negative number is not rational, Thinks a divide and a negative sign next to each other makes a plus.
+### Question 27: A student thinks multiplying two negative numbers gives a negative answer. Evaluate (-6) * (-4).
+- Answer `B`: **Believes multiplying two negatives gives a negative answer** (GPT-5.6 confidence 85%; 14 learner(s)). Alternates: Believes multiplying two positives gives a negative answer, Believes dividing a negative by a negative gives a negative answer.
 
 ### Question 29: Solve
 \[
@@ -56,60 +63,45 @@ Write your answer in its simplest form.
 
 ## Reteach plan
 
-## Thinks a divide and a negative sign next to each other makes a minus
+## Believes multiplying two negatives gives a negative answer
 
 ### Worked example
-Start with one teacher-selected example that makes the named misconception visible. Ask learners to annotate each operation before calculating.
+Tempting wrong move: multiply the numbers 3 and 2, then keep a negative sign because both factors are negative. Correct the sign first: a negative times a negative is positive, so (-3)(-2)=+6. Check with the pattern (-3)(2)=-6, (-3)(1)=-3, (-3)(0)=0, (-3)(-1)=3, (-3)(-2)=6.
 
 ### Counterexample
-Contrast the tempting incorrect move with a value or representation that shows why it changes the result.
+(-1)(-1)=1, not -1. Using the distributive property, 0=(-1)(0)=(-1)[1+(-1)]=(-1)(1)+(-1)(-1)=-1+(-1)(-1), so (-1)(-1)=1.
 
 ### Practice
-- Name the operation or feature that matters before solving.
-- Solve a parallel item and explain why the tempting shortcut fails.
-- Create a check that would catch this misconception.
+- (-4)(-3)
+- (-7)(-2)
+- (-5)(-6)
 
 ### Verified recheck
-What is the value of the product of negative 6 and negative 4? Correct answer: 24. Diagnostic distractor: -24.
+Evaluate (-6) * (-4). Correct answer: 24. Diagnostic distractor: -24.
 
 ## Recheck quiz
 
-- What is the value of the product of negative 6 and negative 4?
+- Evaluate (-6) * (-4).
+  Canonical expression: (-6) * (-4)
   Correct answer: 24
   Diagnostic distractor: -24
 
-- What is the value of the product of -4 and -3?
+- Evaluate (-4) * (-3).
+  Canonical expression: (-4) * (-3)
   Correct answer: 12
   Diagnostic distractor: -12
 
-- Simplify the sum of the two fractions.
+- Evaluate 1/2 + 1/3.
+  Canonical expression: 1/2 + 1/3
   Correct answer: 5/6
   Diagnostic distractor: 2/5
 
-- What is the value of the product (-4)(-3)?
-  Correct answer: 12
-  Diagnostic distractor: -12
-
-- Evaluate the product of negative four and negative three.
-  Correct answer: 12
-  Diagnostic distractor: -12
-
-- Evaluate the product of negative seven and negative three.
+- Evaluate (-7) * (-3).
+  Canonical expression: (-7) * (-3)
   Correct answer: 21
   Diagnostic distractor: -21
 
-- What is the value of the product of -6 and -4?
-  Correct answer: 24
-  Diagnostic distractor: -24
-
-- What is the value of the product of -6 and -4?
-  Correct answer: 24
-  Diagnostic distractor: -24
-
-- What is the sum of the two fractions? Write your answer in simplest form.
+- Evaluate 1/4 + 1/3.
+  Canonical expression: 1/4 + 1/3
   Correct answer: 7/12
   Diagnostic distractor: 2/7
-
-- What is the sum of the fractions shown?
-  Correct answer: 11/12
-  Diagnostic distractor: 3/7

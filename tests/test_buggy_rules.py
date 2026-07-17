@@ -30,6 +30,8 @@ def test_validation_counts_real_extraction_records() -> None:
     assert result.n_items == 2
     assert result.n_reproduced == 1
     assert result.reproduction_rate == 0.5
+    assert result.n_grammar_matched == 2
+    assert result.conditional_reproduction_rate == 0.5
 
 
 def test_validation_accepts_equivalent_fraction_notation() -> None:

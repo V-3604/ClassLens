@@ -25,26 +25,26 @@ Algebra 1 is the gatekeeper course, and teachers run the same daily loop — tea
 ## Measured results
 On a held-out split of official Eedi question–wrong-answer–misconception pairs:
 - Final seeded 716-item held-out Eedi evaluation, seed 47: BAAI BGE-large hybrid local retrieval reached **7.5% @1 / 20.0% @3** (95% CI @1 **5.8–9.7%**). The selected three-hypothesis + GPT-5.6 Luna rerank arm reached **41.1% @1 / 55.4% @3** (95% CIs **37.5–44.7%** / **51.8–59.0%**) with **63.8% recall@25**: a measured **+33.5-point @1 lift** with conservative 95% CI **+27.8 to +38.9 points**. The rerank-only arm is a clearly labeled supplementary n=75 decomposition (**30.7% / 41.3%** @1/@3), not the headline comparison. The earlier fixed 75-item retrieval calibration selected BGE-large hybrid plus three hypotheses (64.0% recall@25); k=50 did not improve that calibration, so the candidate pool remains 25.
-- Executable-misconception distractor reproduction: **6.2% (16/258)** across the full eligible seeded official-Eedi development set. This is a strict narrow-grammar reproduction measure, not a claim of broad curriculum coverage.
+- Executable-misconception distractor reproduction: **6.2% (16/258)** across the full eligible seeded official-Eedi development set. Among the **29** items whose GPT extraction matched a rule's deliberately narrow grammar, the labeled secondary conditional rate is **55.2% (16/29)**. The strict rate remains the headline because grammar misses are counted rather than hidden.
 - Factory round-trip acceptance: **30.3% (10/33)** across three executable misconception targets; **23 attempts were visibly rejected**. Blind local retrieval hit the intended target on 10 of 26 viable attempts (38.5%) and missed it on 16, which is surfaced rather than hidden by target injection.
 
 ### Executable-rule validation (full eligible set, n=258, seed 47)
 
-| Rule | Reproduced / eligible | Rate |
-| --- | ---: | ---: |
-| same-operation-not-inverse | 0 / 41 | 0.0% |
-| left-to-right priority | 5 / 27 | 18.5% |
-| negative-times-negative | 2 / 24 | 8.3% |
-| first-term-only expansion | 0 / 17 | 0.0% |
-| multiply-by-index | 0 / 16 | 0.0% |
-| add-fraction-denominators | 5 / 15 | 33.3% |
-| positive-negative-is-positive | 1 / 15 | 6.7% |
-| add-instead-of-expand | 0 / 12 | 0.0% |
-| subtraction-is-commutative | 0 / 11 | 0.0% |
-| double-instead-of-square | 0 / 31 | 0.0% |
-| division-is-commutative | 0 / 17 | 0.0% |
-| add-instead-of-multiply | 0 / 11 | 0.0% |
-| reverse-inequality | 3 / 21 | 14.3% |
+| Rule | Strict reproduced / eligible | Grammar-matched | Conditional rate |
+| --- | ---: | ---: | ---: |
+| same-operation-not-inverse | 0 / 41 | 0 / 41 | n/a |
+| left-to-right priority | 5 / 27 | 6 / 27 | 83.3% |
+| negative-times-negative | 2 / 24 | 2 / 24 | 100.0% |
+| first-term-only expansion | 0 / 17 | 0 / 17 | n/a |
+| multiply-by-index | 0 / 16 | 0 / 16 | n/a |
+| add-fraction-denominators | 5 / 15 | 5 / 15 | 100.0% |
+| positive-negative-is-positive | 1 / 15 | 1 / 15 | 100.0% |
+| add-instead-of-expand | 0 / 12 | 0 / 12 | n/a |
+| subtraction-is-commutative | 0 / 11 | 0 / 11 | n/a |
+| double-instead-of-square | 0 / 31 | 0 / 31 | n/a |
+| division-is-commutative | 0 / 17 | 0 / 17 | n/a |
+| add-instead-of-multiply | 0 / 11 | 0 / 11 | n/a |
+| reverse-inequality | 3 / 21 | 15 / 21 | 20.0% |
 
 ### Class-aggregation robustness
 
@@ -71,6 +71,7 @@ Running dev-log (required by the hackathon):
 
 - 2026-07-16 — Codex completed the locked n=716 three-arm held-out Eedi benchmark. It added Wilson confidence intervals, partial-arm accounting so the supplementary rerank-only calibration remains visibly n=75, and cache-resumable progress output. The headline three-hypothesis + GPT-5.6 Luna arm reached 41.1% @1 / 55.4% @3, a +33.5-point lift over local retrieval with a conservative lift interval that excludes zero.
 - 2026-07-16 — Codex rebuilt the static teacher report as a self-contained dashboard with real count bars, confidence intervals, per-question ranked alternatives, symbolic slip counts, a transparent local review fallback, and an offline sample-render mode. It then completed the bounded paid finish: 33 factory attempts across three targets and the full 258 eligible Eedi executable-rule validations, with all live calls cached.
+- 2026-07-17 — Codex completed the final zero-cost polish: the report now pairs strict executable-rule reproduction (16/258, 6.2%) with the explicitly labeled grammar-conditional secondary rate (16/29, 55.2%); the illustrative class uses redistributed cached answer pairs plus one SymPy-detected equivalent-answer slip; and the five distinct factory rechecks each show their canonical expression. One cached GPT-5.6 Luna reteach-plan request for the report's actual top target added $0.0018 to the local upper-bound ledger; the subsequent offline rerun recorded no additional request.
 
 ## Setup
 ```
@@ -92,6 +93,9 @@ python -m classlens diagnose --responses examples/sample_class.csv --questions e
 
 # Zero-cost visual refresh of the illustrative sample when its historical GPT cache is unavailable
 python -m classlens diagnose --responses examples/sample_class.csv --questions examples/sample_questions.csv --out examples/sample_report.html --local-only
+
+# Refresh the same sample with its one cached GPT-5.6 reteach plan (no diagnosis calls)
+python -m classlens diagnose --responses examples/sample_class.csv --questions examples/sample_questions.csv --out examples/sample_report.html --local-only --gpt-reteach --seed 47
 
 # Benchmark the diagnosis engine on held-out real Eedi data (accuracy@1/@3, GPT-5.6 lift)
 python -m classlens bench
@@ -117,7 +121,7 @@ python -m classlens costs
 The OpenAI billing dashboard remains the source of truth for charges; ClassLens records no prompt text in this ledger.
 
 ## Sample data (run it without the full dataset)
-`examples/` contains a small illustrative class (30 anonymized learner IDs, 5 official Eedi questions, and 150 composed responses), a cached report (`sample_report.html` / `.md`), and a verified recheck item. The official competition release contains item/distractor labels, not row-level student histories; the composition is therefore clearly labeled as illustrative rather than claimed as raw individual-response data. Re-running the sample now uses cached GPT-5.6 responses and costs **zero API calls**.
+`examples/` contains a small illustrative class (30 anonymized learner IDs, 5 official Eedi questions, and 150 composed responses), a cached report (`sample_report.html` / `.md`), five distinct verified recheck items with canonical expressions, and the cached validation summary behind the report. The official competition release contains item/distractor labels, not row-level student histories; the composition is therefore clearly labeled as illustrative rather than claimed as raw individual-response data. Re-running the sample with `--local-only --gpt-reteach` uses cached GPT-5.6 output and costs **zero API calls**.
 
 ## Demo video
 TO FILL — public YouTube link.

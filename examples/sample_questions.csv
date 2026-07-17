@@ -1,5 +1,5 @@
 question_id,text,correct_answer,option_a,option_b,option_c,option_d,standard
-27,If \( d=-2 \) what is the value of \( 10-2 d \) ?,C,\( -12 \),\( 6 \),\( 14 \),\( 32 \),Substitute negative integer values into expressions involving no powers or roots
+27,"A student thinks multiplying two negative numbers gives a negative answer. Evaluate (-6) * (-4).",A,24,-24,0,48,Verified factory recheck: negative times negative
 29,"Solve
 \[
 2 n+3 \leq 3 n-7

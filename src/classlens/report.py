@@ -107,6 +107,47 @@ def _benchmark_section(benchmark: BenchmarkResult | None) -> tuple[str, str]:
     return html, markdown
 
 
+def _validation_section(summary: dict[str, int] | None) -> tuple[str, str]:
+    """Render strict and grammar-conditional executable-rule measurements."""
+    if summary is None or not summary["eligible"]:
+        return "", ""
+    strict = summary["strict_reproduced"] / summary["eligible"]
+    conditional = (
+        summary["strict_reproduced"] / summary["grammar_matched"]
+        if summary["grammar_matched"]
+        else 0.0
+    )
+    detail = (
+        "The strict rate keeps grammar misses in the denominator; the conditional rate is a labeled "
+        "secondary view limited to expressions accepted by a rule's intentionally narrow grammar."
+    )
+    html = (
+        '<section class="panel"><p class="eyebrow">EXECUTABLE-MISCONCEPTION VALIDATION</p>'
+        "<h2>Can a named rule reproduce the real distractor?</h2><div class=\"metrics\">"
+        + _metric_card(
+            "Strict reproduction",
+            f"{strict:.1%}",
+            f"{summary['strict_reproduced']}/{summary['eligible']} full eligible Eedi items",
+        )
+        + _metric_card(
+            "Conditional reproduction",
+            f"{conditional:.1%}",
+            f"{summary['strict_reproduced']}/{summary['grammar_matched']} grammar-matched extractions",
+            "accent",
+        )
+        + "</div>"
+        f'<p class="fineprint">{escape(detail)}</p></section>'
+    )
+    markdown = (
+        "## Executable-misconception validation\n\n"
+        f"- Strict distractor reproduction: **{strict:.1%}** "
+        f"({summary['strict_reproduced']}/{summary['eligible']}).\n"
+        f"- Conditional reproduction among grammar-matched extractions: **{conditional:.1%}** "
+        f"({summary['strict_reproduced']}/{summary['grammar_matched']}).\n\n{detail}\n"
+    )
+    return html, markdown
+
+
 def _prevalence_chart(profile: ClassProfile) -> str:
     """Return an inline SVG bar chart with real affected-student counts."""
     if not profile.ranked_misconceptions:
@@ -139,7 +180,11 @@ def _question_breakdown(
     for question_id, matches in profile.per_question.items():
         question = questions.get(question_id)
         title = question.text if question is not None else f"Question {question_id}"
-        wrong = [match for match in matches if match.chosen_answer != (question.correct_answer if question else "")]
+        wrong = [
+            match
+            for match in matches
+            if match.misconception is not None and not match.is_slip
+        ]
         if not wrong:
             continue
         groups: dict[str, list[object]] = {}
@@ -185,6 +230,8 @@ def render_report(
     questions: dict[str, Question] | None = None,
     misconceptions: dict[str, Misconception] | None = None,
     local_only: bool = False,
+    gpt_reteach: bool = False,
+    validation_summary: dict[str, int] | None = None,
 ) -> None:
     """Write a polished standalone teacher report and a Markdown companion."""
     out_html.parent.mkdir(parents=True, exist_ok=True)
@@ -194,6 +241,7 @@ def render_report(
     }
     markdown_path = out_html.with_suffix(".md")
     benchmark_html, benchmark_markdown = _benchmark_section(benchmark)
+    validation_html, validation_markdown = _validation_section(validation_summary)
     prevalence_rows: list[str] = []
     markdown_rows: list[str] = []
     for misconception, prevalence in profile.ranked_misconceptions:
@@ -228,13 +276,15 @@ def render_report(
         for plan in reteach
     ) or "No reteach plan has been generated yet."
     render_note = (
-        "This illustrative artifact was rendered in local-only mode; measured GPT-5.6 evidence is shown above."
+        "Diagnosis is rendered from local retrieval; the cached GPT-5.6 reteach plan below is the only runtime model call."
+        if local_only and gpt_reteach
+        else "This illustrative artifact was rendered in local-only mode; measured GPT-5.6 evidence is shown above."
         if local_only
         else "Runtime diagnoses use the cached GPT-5.6 rerank/verification path."
     )
     markdown = (
         "# ClassLens class report\n\n"
-        f"Illustrative composition of real Eedi answers for {profile.n_students} learners. {render_note}\n\n## Measured diagnosis quality\n\n{benchmark_markdown}\n\n"
+        f"Illustrative composition of real Eedi answers for {profile.n_students} learners. {render_note}\n\n## Measured diagnosis quality\n\n{benchmark_markdown}\n\n{validation_markdown}\n"
         "## Class misconception profile\n\n" + "\n".join(markdown_rows)
         + f"\n\n## Symbolic grounding\n\n- Named misconception diagnoses: {named}\n- Symbolically identified slips / non-misconception responses: {slips}\n"
         + f"\n## Per-question breakdown\n\n{question_markdown}\n\n## Teacher review flags\n\n"
@@ -247,6 +297,7 @@ def render_report(
 </style></head><body><main>
 <header class="hero"><p class="eyebrow">ClassLens · illustrative Eedi composition</p><h1>Turn wrong answers into tomorrow’s lesson.</h1><p>{profile.n_students} learner responses · named misconceptions, symbolic grounding, and a verified recheck loop.</p><p class="fineprint">{escape(render_note)}</p></header>
 {benchmark_html}
+{validation_html}
 <section class="split"><article class="panel"><p class="eyebrow">CLASS PATTERN</p><h2>Who needs what next</h2>{_prevalence_chart(profile)}</article><article class="panel"><p class="eyebrow">SYMPY GROUNDING</p><h2>What the system verified</h2><div class="metrics"><article class="metric"><p>Named misconceptions</p><strong>{named}</strong><small>responses with a named diagnosis</small></article><article class="metric"><p>Slips / no stable misconception</p><strong>{slips}</strong><small>not counted as reteach targets</small></article></div></article></section>
 <section class="panel"><p class="eyebrow">RETEACH PRIORITY</p><h2>Misconceptions ranked by affected learners</h2><ul class="ranked-list">{"".join(prevalence_rows) or '<li>No misconception matches were found.</li>'}</ul></section>
 <section><p class="eyebrow">EVIDENCE BY QUESTION</p><h2>Diagnosis breakdown</h2>{question_html}</section>

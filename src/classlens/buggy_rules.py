@@ -167,11 +167,14 @@ def validate(rule: BuggyRule, eedi_items: Sequence[object]) -> RuleValidationRes
     eligible = [
         item for item in eedi_items if _field(item, "misconception_id") == rule.misconception_id
     ]
-    reproduced = sum(
-        1
+    grammar_matches = [
+        (item, predicted)
         for item in eligible
         if (predicted := apply_rule(rule.rule_id, _field(item, "expression") or "")) is not None
-        and _same_math(predicted, _field(item, "distractor") or "")
+    ]
+    reproduced = sum(
+        _same_math(predicted, _field(item, "distractor") or "")
+        for item, predicted in grammar_matches
     )
     total = len(eligible)
     return RuleValidationResult(
@@ -179,6 +182,7 @@ def validate(rule: BuggyRule, eedi_items: Sequence[object]) -> RuleValidationRes
         n_items=total,
         n_reproduced=reproduced,
         reproduction_rate=reproduced / total if total else 0.0,
+        n_grammar_matched=len(grammar_matches),
     )
 
 

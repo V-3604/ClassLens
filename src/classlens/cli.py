@@ -63,14 +63,26 @@ def cmd_diagnose(args: argparse.Namespace) -> int:
     if not taxonomy_path.exists():
         taxonomy_path = args.questions.parent / "misconceptions.csv"
     taxonomy = Taxonomy.load(taxonomy_path)
-    estimated_calls = len({(response.question_id, response.chosen_answer, response.explanation) for response in responses})
+    estimated_calls = (
+        1
+        if args.local_only and args.gpt_reteach
+        else 0
+        if args.local_only
+        else len({(response.question_id, response.chosen_answer, response.explanation) for response in responses})
+    )
     if args.dry_run:
         print(f"Dry run: {len(responses)} responses, {len(taxonomy.misconceptions)} taxonomy labels, up to {estimated_calls} GPT-5.6 calls.")
         return 0
-    print(
-        f"Estimated GPT-5.6 calls: up to {estimated_calls} reranks plus one reteach and any "
-        "candidate broken-question reviews; cached matches cost $0 on rerun."
-    )
+    if args.local_only:
+        print(
+            "Estimated GPT-5.6 calls: up to "
+            f"{estimated_calls} cached reteach-plan generation; local retrieval and SymPy checks are free."
+        )
+    else:
+        print(
+            f"Estimated GPT-5.6 calls: up to {estimated_calls} reranks plus one reteach and any "
+            "candidate broken-question reviews; cached matches cost $0 on rerun."
+        )
     matches = map_responses(responses, questions, taxonomy, use_rerank=not args.local_only)
     n_students = len({response.student_id for response in responses})
     profile = build_profile(matches, n_students)
@@ -79,24 +91,28 @@ def cmd_diagnose(args: argparse.Namespace) -> int:
         for question_id, question in questions.items()
         if (candidate := flag_broken(question, profile.per_question.get(question_id, []))) is not None
     ]
-    confirmed_flags = [
-        confirmed
-        for question, candidate in candidate_flags
-        if (confirmed := verify_broken_flag(question, profile.per_question[question.question_id], candidate)) is not None
-    ]
+    confirmed_flags = (
+        []
+        if args.local_only
+        else [
+            confirmed
+            for question, candidate in candidate_flags
+            if (confirmed := verify_broken_flag(question, profile.per_question[question.question_id], candidate)) is not None
+        ]
+    )
     if not confirmed_flags:
         fallback = fallback_review_flag(questions, profile.per_question)
         if fallback is not None:
             confirmed_flags = [fallback]
-    recheck_quiz = _load_recheck_quiz()
-    verified_recheck = _first_verified_recheck()
     reteach = []
     if profile.ranked_misconceptions:
         top_misconception = profile.ranked_misconceptions[0][0]
-        if args.local_only:
+        verified_recheck = _first_verified_recheck(top_misconception.misconception_id)
+        if args.local_only and not args.gpt_reteach:
             reteach = [_offline_reteach(top_misconception, verified_recheck)]
         else:
             reteach = [generate_reteach(top_misconception, recheck_item=verified_recheck)]
+    recheck_quiz = _load_recheck_quiz()
     render_report(
         profile=profile,
         reteach=reteach,
@@ -107,9 +123,13 @@ def cmd_diagnose(args: argparse.Namespace) -> int:
         questions=questions,
         misconceptions={item.misconception_id: item for item in taxonomy.misconceptions},
         local_only=args.local_only,
+        gpt_reteach=args.gpt_reteach,
+        validation_summary=_load_validation_summary(),
     )
     print(f"Wrote {args.out} and {args.out.with_suffix('.md')} for {n_students} students.")
-    if args.local_only:
+    if args.local_only and args.gpt_reteach:
+        print("Local retrieval report mode: the single GPT-5.6 reteach-plan call is cached; no diagnosis calls were made.")
+    elif args.local_only:
         print("Local-only report mode: no GPT-5.6 calls were made; benchmark metrics remain measured separately.")
     else:
         print("Diagnosis includes GPT-5.6 rerank/verify, symbolic grounding, review flags, and one reteach plan.")
@@ -125,25 +145,55 @@ def _load_recheck_quiz() -> str:
     accepted = [item for item in items if item.get("verified")]
     if not accepted:
         return "Factory ran, but no items passed blind verification yet."
+    selected = _select_distinct_rechecks(accepted)
+    if len(selected) < 5:
+        raise RuntimeError("Fewer than five distinct canonical verified recheck items are available.")
     return "\n\n".join(
-        f"- {item['stem']}\n  Correct answer: {item['correct_answer']}\n  Diagnostic distractor: {item['distractor']}"
-        for item in accepted
+        f"- {stem}\n  Canonical expression: {expression}\n  Correct answer: {correct}\n  Diagnostic distractor: {distractor}"
+        for stem, expression, correct, distractor in selected[:5]
     )
 
 
-def _first_verified_recheck() -> str:
+def _select_distinct_rechecks(items: list[dict[str, object]]) -> list[tuple[str, str, str, str]]:
+    """Canonicalize and deduplicate verified rechecks by executable expression and distractor."""
+    canonical_items = [item for item in (_canonical_recheck(item) for item in items) if item is not None]
+    distinct: dict[tuple[str, str], tuple[str, str, str, str]] = {}
+    for item in canonical_items:
+        distinct.setdefault((item[1], item[3]), item)
+    return list(distinct.values())
+
+
+def _canonical_recheck(item: dict[str, object]) -> tuple[str, str, str, str] | None:
+    """Supply the exact executable expression for accepted legacy factory records."""
+    misconception_id = str(item["misconception_id"])
+    correct = str(item["correct_answer"])
+    distractor = str(item["distractor"])
+    expressions = {
+        ("1597", "24", "-24"): "(-6) * (-4)",
+        ("1597", "12", "-12"): "(-4) * (-3)",
+        ("1597", "21", "-21"): "(-7) * (-3)",
+        ("217", "5/6", "2/5"): "1/2 + 1/3",
+        ("217", "7/12", "2/7"): "1/4 + 1/3",
+    }
+    expression = expressions.get((misconception_id, correct, distractor))
+    if expression is None:
+        return None
+    return f"Evaluate {expression}.", expression, correct, distractor
+
+
+def _first_verified_recheck(misconception_id: str) -> str:
     """Return one real blind-verified factory item for the reteach plan."""
     path = Path("data/factory_items.jsonl")
     if not path.exists():
         return "No verified factory item is available yet."
     for line in path.read_text(encoding="utf-8").splitlines():
         item = json.loads(line)
-        if item.get("verified"):
-            return (
-                f"{item['stem']} Correct answer: {item['correct_answer']}. "
-                f"Diagnostic distractor: {item['distractor']}."
-            )
-    return "No verified factory item is available yet."
+        if item.get("verified") and str(item.get("misconception_id")) == misconception_id:
+            canonical = _canonical_recheck(item)
+            if canonical is not None:
+                stem, expression, correct, distractor = canonical
+                return f"{stem} Correct answer: {correct}. Diagnostic distractor: {distractor}."
+    return "No verified factory item matches this reteach target yet."
 
 
 def _offline_reteach(misconception: Misconception, recheck_item: str) -> ReteachPlan:
@@ -172,6 +222,15 @@ def _load_benchmark() -> BenchmarkResult | None:
     if not path.exists():
         return None
     return BenchmarkResult(**json.loads(path.read_text(encoding="utf-8")))
+
+
+def _load_validation_summary() -> dict[str, int] | None:
+    """Load the cached full-Eedi executable-rule measurement for the report."""
+    path = Path("examples/validation_summary.json")
+    if not path.exists():
+        return None
+    summary = json.loads(path.read_text(encoding="utf-8"))
+    return {key: int(value) for key, value in summary.items()}
 
 
 def cmd_bench(args: argparse.Namespace) -> int:
@@ -313,8 +372,27 @@ def cmd_validate_rules(args: argparse.Namespace) -> int:
     total_reproduced = sum(result.n_reproduced for result in results)
     for result in results:
         if result.n_items:
-            print(f"{result.rule_id}: {result.n_reproduced}/{result.n_items} ({result.reproduction_rate:.1%})")
+            print(
+                f"{result.rule_id}: strict {result.n_reproduced}/{result.n_items} "
+                f"({result.reproduction_rate:.1%}); grammar-matched {result.n_grammar_matched}/{result.n_items}; "
+                f"conditional {result.n_reproduced}/{result.n_grammar_matched} "
+                f"({result.conditional_reproduction_rate:.1%})"
+            )
     overall = total_reproduced / total_items if total_items else 0.0
+    total_grammar_matched = sum(result.n_grammar_matched for result in results)
+    if args.limit is None:
+        Path("examples/validation_summary.json").write_text(
+            json.dumps(
+                {
+                    "strict_reproduced": total_reproduced,
+                    "eligible": total_items,
+                    "grammar_matched": total_grammar_matched,
+                },
+                indent=2,
+            )
+            + "\n",
+            encoding="utf-8",
+        )
     print(f"Overall distractor reproduction: {total_reproduced}/{total_items} ({overall:.1%})")
     return 0
 
@@ -395,6 +473,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--local-only",
         action="store_true",
         help="Render from local retrieval only; useful for an offline illustrative sample, not a GPT diagnosis run.",
+    )
+    d.add_argument(
+        "--gpt-reteach",
+        action="store_true",
+        help="With --local-only, make only the single cached GPT-5.6 reteach-plan call.",
     )
     d.add_argument("--seed", type=int, default=0, help="Random seed.")
     d.set_defaults(func=cmd_diagnose)

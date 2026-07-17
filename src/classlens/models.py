@@ -87,6 +87,12 @@ class RuleValidationResult:
     n_items: int  # labeled Eedi items tried
     n_reproduced: int  # items where the rule reproduced the real human-authored distractor
     reproduction_rate: float
+    n_grammar_matched: int = 0  # extracted expressions accepted by this rule's narrow grammar
+
+    @property
+    def conditional_reproduction_rate(self) -> float:
+        """Return reproduction among grammar-compatible extractions only."""
+        return self.n_reproduced / self.n_grammar_matched if self.n_grammar_matched else 0.0
 
 
 @dataclass
