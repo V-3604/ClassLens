@@ -10,10 +10,11 @@ Supplementary rerank-only decomposition: 30.7% @1 / 41.3% @3 on n=75; it is not 
 
 ## Executable-misconception validation
 
-- Strict distractor reproduction: **6.2%** (16/258).
-- Conditional reproduction among grammar-matched extractions: **55.2%** (16/29).
+- Grammar coverage: **41.1%** (106/258).
+- In-grammar fidelity: **67.0%** (71/106).
+- Strict distractor reproduction: **27.5%** (71/258) = coverage × fidelity.
 
-The strict rate keeps grammar misses in the denominator; the conditional rate is a labeled secondary view limited to expressions accepted by a rule's intentionally narrow grammar.
+Coverage (accepted by a rule grammar) times fidelity (reproduced after acceptance) equals the strict rate. Grammar misses remain in the strict denominator.
 
 ## Class misconception profile
 

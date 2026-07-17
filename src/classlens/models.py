@@ -88,11 +88,18 @@ class RuleValidationResult:
     n_reproduced: int  # items where the rule reproduced the real human-authored distractor
     reproduction_rate: float
     n_grammar_matched: int = 0  # extracted expressions accepted by this rule's narrow grammar
+    n_out_of_grammar: int = 0
+    n_in_grammar_mismatched: int = 0
 
     @property
     def conditional_reproduction_rate(self) -> float:
         """Return reproduction among grammar-compatible extractions only."""
         return self.n_reproduced / self.n_grammar_matched if self.n_grammar_matched else 0.0
+
+    @property
+    def coverage_rate(self) -> float:
+        """Return the share of eligible cached extractions accepted by the rule grammar."""
+        return self.n_grammar_matched / self.n_items if self.n_items else 0.0
 
 
 @dataclass

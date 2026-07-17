@@ -28,26 +28,26 @@ Algebra 1 is the gatekeeper course, and teachers run the same daily loop — tea
 ## Measured results
 On a held-out split of official Eedi question–wrong-answer–misconception pairs:
 - Final seeded 716-item held-out Eedi evaluation, seed 47: BAAI BGE-large hybrid local retrieval reached **7.5% @1 / 20.0% @3** (95% CI @1 **5.8–9.7%**). The selected three-hypothesis + GPT-5.6 Luna rerank arm reached **41.1% @1 / 55.4% @3** (95% CIs **37.5–44.7%** / **51.8–59.0%**) with **63.8% recall@25**: a measured **+33.5-point @1 lift** with conservative 95% CI **+27.8 to +38.9 points**. The rerank-only arm is a clearly labeled supplementary n=75 decomposition (**30.7% / 41.3%** @1/@3), not the headline comparison. The earlier fixed 75-item retrieval calibration selected BGE-large hybrid plus three hypotheses (64.0% recall@25); k=50 did not improve that calibration, so the candidate pool remains 25.
-- Executable-misconception distractor reproduction: **6.2% (16/258)** across the full eligible seeded official-Eedi development set. Among the **29** items whose GPT extraction matched a rule's deliberately narrow grammar, the labeled secondary conditional rate is **55.2% (16/29)**. The strict rate remains the headline because grammar misses are counted rather than hidden.
+- Executable-misconception distractor reproduction: **27.5% (71/258)** across the full eligible seeded official-Eedi development set, after widening only grammar recognition against the same cached 258 GPT extractions. Grammar coverage is **41.1% (106/258)** and in-grammar fidelity is **67.0% (71/106)**, so **coverage × fidelity = strict rate**. The strict rate remains the headline because parse misses are counted rather than hidden.
 - Factory round-trip acceptance: **30.3% (10/33)** across three executable misconception targets; **23 attempts were visibly rejected**. Blind local retrieval hit the intended target on 10 of 26 viable attempts (38.5%) and missed it on 16, which is surfaced rather than hidden by target injection.
 
 ### Executable-rule validation (full eligible set, n=258, seed 47)
 
-| Rule | Strict reproduced / eligible | Grammar-matched | Conditional rate |
-| --- | ---: | ---: | ---: |
-| same-operation-not-inverse | 0 / 41 | 0 / 41 | n/a |
-| left-to-right priority | 5 / 27 | 6 / 27 | 83.3% |
-| negative-times-negative | 2 / 24 | 2 / 24 | 100.0% |
-| first-term-only expansion | 0 / 17 | 0 / 17 | n/a |
-| multiply-by-index | 0 / 16 | 0 / 16 | n/a |
-| add-fraction-denominators | 5 / 15 | 5 / 15 | 100.0% |
-| positive-negative-is-positive | 1 / 15 | 1 / 15 | 100.0% |
-| add-instead-of-expand | 0 / 12 | 0 / 12 | n/a |
-| subtraction-is-commutative | 0 / 11 | 0 / 11 | n/a |
-| double-instead-of-square | 0 / 31 | 0 / 31 | n/a |
-| division-is-commutative | 0 / 17 | 0 / 17 | n/a |
-| add-instead-of-multiply | 0 / 11 | 0 / 11 | n/a |
-| reverse-inequality | 3 / 21 | 15 / 21 | 20.0% |
+| Rule | Funnel: eligible -> in-grammar -> reproduced | Coverage | Fidelity | Strict rate |
+| --- | ---: | ---: | ---: | ---: |
+| same-operation-not-inverse | 41 -> 2 -> 1 | 4.9% | 50.0% | 2.4% |
+| left-to-right priority | 27 -> 6 -> 5 | 22.2% | 83.3% | 18.5% |
+| negative-times-negative | 24 -> 3 -> 3 | 12.5% | 100.0% | 12.5% |
+| first-term-only expansion | 17 -> 7 -> 7 | 41.2% | 100.0% | 41.2% |
+| multiply-by-index | 16 -> 10 -> 10 | 62.5% | 100.0% | 62.5% |
+| add-fraction-denominators | 15 -> 9 -> 8 | 60.0% | 88.9% | 53.3% |
+| positive-negative-is-positive | 15 -> 6 -> 4 | 40.0% | 66.7% | 26.7% |
+| add-instead-of-expand | 12 -> 3 -> 1 | 25.0% | 33.3% | 8.3% |
+| subtraction-is-commutative | 11 -> 4 -> 4 | 36.4% | 100.0% | 36.4% |
+| double-instead-of-square | 31 -> 23 -> 13 | 74.2% | 56.5% | 41.9% |
+| division-is-commutative | 17 -> 10 -> 5 | 58.8% | 50.0% | 29.4% |
+| add-instead-of-multiply | 11 -> 8 -> 4 | 72.7% | 50.0% | 36.4% |
+| reverse-inequality | 21 -> 15 -> 6 | 71.4% | 40.0% | 28.6% |
 
 ### Class-aggregation robustness
 
@@ -77,6 +77,7 @@ Running dev-log (required by the hackathon):
 - 2026-07-17 — Codex completed the final zero-cost polish: the report now pairs strict executable-rule reproduction (16/258, 6.2%) with the explicitly labeled grammar-conditional secondary rate (16/29, 55.2%); the illustrative class uses redistributed cached answer pairs plus one SymPy-detected equivalent-answer slip; and the five distinct factory rechecks each show their canonical expression. One cached GPT-5.6 Luna reteach-plan request for the report's actual top target added $0.0018 to the local upper-bound ledger; the subsequent offline rerun recorded no additional request.
 - 2026-07-17 — Codex completed the clean-clone audit fix without an API call: it aligned the reteach test double with the current signature, made `use_rerank=False` disable the GPT hypothesis arm, added an offline guard test for that boundary, and skips the two explicitly live-GPT benchmark tests when no key is present. Setup, usage, zero-setup artifact, and pinned-dependency documentation were made explicit.
 - 2026-07-17 — After the retrieval-only guard fix, Codex replayed the published seed-47 BGE-large hybrid embedding baseline on the same 716 held-out Eedi items with `CLASSLENS_OFFLINE=1` and no GPT client. It reproduced exactly 54/716 @1 (7.541899%) and 143/716 @3 (19.972067%), confirming the published 7.5% / 20.0% baseline and the reported +33.5-point lift were uncontaminated.
+- 2026-07-17 — Codex used only the 258 already-cached Eedi extraction records to widen executable-rule grammar recognition for variables, decimal and mixed-number literals, bidirectional simple equations, Unicode/spacing variants, and unparenthesized negative factors; the buggy transforms themselves were unchanged. The offline validation funnel improved from 16/258 (6.2%) strict reproduction to 71/258 (27.5%), with 106/258 (41.1%) grammar coverage and 71/106 (67.0%) in-grammar fidelity. Per-rule failure buckets and three cached parse-miss examples are emitted to the local validation JSONL and the committed funnel artifact.
 
 ## Setup
 

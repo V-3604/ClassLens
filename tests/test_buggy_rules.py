@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from classlens.buggy_rules import apply_rule, registry, validate
+from classlens.buggy_rules import _same_math, apply_rule, registry, validate
 
 
 def test_registry_has_ten_or_more_rules() -> None:
@@ -15,6 +15,19 @@ def test_rules_create_expected_distractors() -> None:
     assert apply_rule("add_fraction_denominators", "1/2 + 1/3") == "2/5"
     assert apply_rule("first_term_only_expansion", "2*(x+3)") == "2*x+3"
     assert apply_rule("negative_times_negative", "(-2)*(-3)") == "-6"
+
+
+def test_widened_grammars_preserve_the_existing_buggy_transforms() -> None:
+    assert _same_math(
+        apply_rule("first_term_only_expansion", "2*(5*x + 2)") or "", "10*x+2"
+    )
+    assert _same_math(apply_rule("multiply_by_index", "m^3") or "", "3*m")
+    assert _same_math(
+        apply_rule("positive_negative_is_positive", "5*x*(-3)") or "", "15*x"
+    )
+    assert _same_math(
+        apply_rule("subtraction_is_commutative", "0.26 - 0.6") or "", "0.34"
+    )
 
 
 def test_validation_counts_real_extraction_records() -> None:

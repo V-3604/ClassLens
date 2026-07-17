@@ -21,7 +21,7 @@ import random
 from dataclasses import asdict
 from pathlib import Path
 
-from .buggy_rules import registry, validate
+from .buggy_rules import registry, validate, validation_buckets
 from .broken_questions import fallback_review_flag, flag_broken, verify_broken_flag
 from .costs import summarize_usage
 from .eedi_extraction import extract_item
@@ -368,19 +368,68 @@ def cmd_validate_rules(args: argparse.Namespace) -> int:
     print(f"Estimated GPT-5.6 extraction calls: up to {len(selected_rows)}; cached matches cost $0 on rerun.")
     extracted = [extract_item(row) for row in selected_rows]
     results = [validate(rule, extracted) for rule in registry()]
+    buckets = {rule.rule_id: validation_buckets(rule, extracted) for rule in registry()}
     total_items = sum(result.n_items for result in results)
     total_reproduced = sum(result.n_reproduced for result in results)
     for result in results:
         if result.n_items:
+            _, out_of_grammar, _, _ = buckets[result.rule_id]
             print(
-                f"{result.rule_id}: strict {result.n_reproduced}/{result.n_items} "
-                f"({result.reproduction_rate:.1%}); grammar-matched {result.n_grammar_matched}/{result.n_items}; "
-                f"conditional {result.n_reproduced}/{result.n_grammar_matched} "
-                f"({result.conditional_reproduction_rate:.1%})"
+                f"{result.rule_id}: eligible {result.n_items} -> in-grammar {result.n_grammar_matched} "
+                f"-> reproduced {result.n_reproduced}; out-of-grammar {result.n_out_of_grammar}; "
+                f"in-grammar mismatched {result.n_in_grammar_mismatched}; coverage {result.coverage_rate:.1%}; "
+                f"fidelity {result.conditional_reproduction_rate:.1%}; strict {result.reproduction_rate:.1%}"
+            )
+            print(
+                "  cached out-of-grammar examples: "
+                + repr([str(item["expression"]) for item in out_of_grammar[:3]])
             )
     overall = total_reproduced / total_items if total_items else 0.0
     total_grammar_matched = sum(result.n_grammar_matched for result in results)
     if args.limit is None:
+        funnel = [
+            {
+                "rule_id": result.rule_id,
+                "eligible": result.n_items,
+                "out_of_grammar": result.n_out_of_grammar,
+                "in_grammar_mismatched": result.n_in_grammar_mismatched,
+                "reproduced": result.n_reproduced,
+                "in_grammar": result.n_grammar_matched,
+                "coverage": result.coverage_rate,
+                "fidelity": result.conditional_reproduction_rate,
+                "strict_rate": result.reproduction_rate,
+                "out_of_grammar_examples": [
+                    str(item["expression"]) for item in buckets[result.rule_id][1][:3]
+                ],
+            }
+            for result in results
+        ]
+        Path("data/validation_rows.jsonl").write_text(
+            "".join(
+                json.dumps(
+                    {
+                        "rule_id": result.rule_id,
+                        "expression": str(item["expression"]),
+                        "distractor": str(item["distractor"]),
+                        "outcome": outcome,
+                    }
+                )
+                + "\n"
+                for result in results
+                for outcome, items in zip(
+                    ("out_of_grammar", "in_grammar_mismatched", "reproduced"),
+                    buckets[result.rule_id][1:],
+                    strict=True,
+                )
+                for item in items
+            ),
+            encoding="utf-8",
+        )
+        Path("examples/validation_funnel.json").write_text(
+            json.dumps({"overall": {"eligible": total_items, "reproduced": total_reproduced, "in_grammar": total_grammar_matched}, "rules": funnel}, indent=2)
+            + "\n",
+            encoding="utf-8",
+        )
         Path("examples/validation_summary.json").write_text(
             json.dumps(
                 {

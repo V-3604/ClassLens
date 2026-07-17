@@ -112,27 +112,34 @@ def _validation_section(summary: dict[str, int] | None) -> tuple[str, str]:
     if summary is None or not summary["eligible"]:
         return "", ""
     strict = summary["strict_reproduced"] / summary["eligible"]
+    coverage = summary["grammar_matched"] / summary["eligible"]
     conditional = (
         summary["strict_reproduced"] / summary["grammar_matched"]
         if summary["grammar_matched"]
         else 0.0
     )
     detail = (
-        "The strict rate keeps grammar misses in the denominator; the conditional rate is a labeled "
-        "secondary view limited to expressions accepted by a rule's intentionally narrow grammar."
+        "Coverage (accepted by a rule grammar) times fidelity (reproduced after acceptance) equals the "
+        "strict rate. Grammar misses remain in the strict denominator."
     )
     html = (
         '<section class="panel"><p class="eyebrow">EXECUTABLE-MISCONCEPTION VALIDATION</p>'
         "<h2>Can a named rule reproduce the real distractor?</h2><div class=\"metrics\">"
         + _metric_card(
-            "Strict reproduction",
-            f"{strict:.1%}",
-            f"{summary['strict_reproduced']}/{summary['eligible']} full eligible Eedi items",
+            "Grammar coverage",
+            f"{coverage:.1%}",
+            f"{summary['grammar_matched']}/{summary['eligible']} eligible Eedi items",
         )
         + _metric_card(
-            "Conditional reproduction",
+            "In-grammar fidelity",
             f"{conditional:.1%}",
-            f"{summary['strict_reproduced']}/{summary['grammar_matched']} grammar-matched extractions",
+            f"{summary['strict_reproduced']}/{summary['grammar_matched']} accepted extractions",
+            "accent",
+        )
+        + _metric_card(
+            "Strict reproduction",
+            f"{strict:.1%}",
+            f"{summary['strict_reproduced']}/{summary['eligible']} = coverage × fidelity",
             "accent",
         )
         + "</div>"
@@ -140,10 +147,11 @@ def _validation_section(summary: dict[str, int] | None) -> tuple[str, str]:
     )
     markdown = (
         "## Executable-misconception validation\n\n"
+        f"- Grammar coverage: **{coverage:.1%}** ({summary['grammar_matched']}/{summary['eligible']}).\n"
+        f"- In-grammar fidelity: **{conditional:.1%}** "
+        f"({summary['strict_reproduced']}/{summary['grammar_matched']}).\n"
         f"- Strict distractor reproduction: **{strict:.1%}** "
-        f"({summary['strict_reproduced']}/{summary['eligible']}).\n"
-        f"- Conditional reproduction among grammar-matched extractions: **{conditional:.1%}** "
-        f"({summary['strict_reproduced']}/{summary['grammar_matched']}).\n\n{detail}\n"
+        f"({summary['strict_reproduced']}/{summary['eligible']}) = coverage × fidelity.\n\n{detail}\n"
     )
     return html, markdown
 

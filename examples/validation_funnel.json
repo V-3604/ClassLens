@@ -1,0 +1,217 @@
+{
+  "overall": {
+    "eligible": 258,
+    "reproduced": 71,
+    "in_grammar": 106
+  },
+  "rules": [
+    {
+      "rule_id": "same_operation_not_inverse",
+      "eligible": 41,
+      "out_of_grammar": 39,
+      "in_grammar_mismatched": 1,
+      "reproduced": 1,
+      "in_grammar": 2,
+      "coverage": 0.04878048780487805,
+      "fidelity": 0.5,
+      "strict_rate": 0.024390243902439025,
+      "out_of_grammar_examples": [
+        "-5/3",
+        "4*x+3*y=5",
+        "2*x-8=-10"
+      ]
+    },
+    {
+      "rule_id": "left_to_right_priority",
+      "eligible": 27,
+      "out_of_grammar": 21,
+      "in_grammar_mismatched": 1,
+      "reproduced": 5,
+      "in_grammar": 6,
+      "coverage": 0.2222222222222222,
+      "fidelity": 0.8333333333333334,
+      "strict_rate": 0.18518518518518517,
+      "out_of_grammar_examples": [
+        "y=3*(3/10)**2",
+        "3+a*b",
+        "4+5=5**2"
+      ]
+    },
+    {
+      "rule_id": "negative_times_negative",
+      "eligible": 24,
+      "out_of_grammar": 21,
+      "in_grammar_mismatched": 0,
+      "reproduced": 3,
+      "in_grammar": 3,
+      "coverage": 0.125,
+      "fidelity": 1.0,
+      "strict_rate": 0.125,
+      "out_of_grammar_examples": [
+        "(x-5)*(x-7)",
+        "2*x**2-1<0",
+        "(-6)*x=-8"
+      ]
+    },
+    {
+      "rule_id": "first_term_only_expansion",
+      "eligible": 17,
+      "out_of_grammar": 10,
+      "in_grammar_mismatched": 0,
+      "reproduced": 7,
+      "in_grammar": 7,
+      "coverage": 0.4117647058823529,
+      "fidelity": 1.0,
+      "strict_rate": 0.4117647058823529,
+      "out_of_grammar_examples": [
+        "36<=4*(5*x-1)",
+        "1/(s+1)-t/2",
+        "UNSUPPORTED"
+      ]
+    },
+    {
+      "rule_id": "multiply_by_index",
+      "eligible": 16,
+      "out_of_grammar": 6,
+      "in_grammar_mismatched": 0,
+      "reproduced": 10,
+      "in_grammar": 10,
+      "coverage": 0.625,
+      "fidelity": 1.0,
+      "strict_rate": 0.625,
+      "out_of_grammar_examples": [
+        "x=8**(1/3)",
+        "(42/10)**2",
+        "27**(4/3)=x"
+      ]
+    },
+    {
+      "rule_id": "add_fraction_denominators",
+      "eligible": 15,
+      "out_of_grammar": 6,
+      "in_grammar_mismatched": 1,
+      "reproduced": 8,
+      "in_grammar": 9,
+      "coverage": 0.6,
+      "fidelity": 0.8888888888888888,
+      "strict_rate": 0.5333333333333333,
+      "out_of_grammar_examples": [
+        "1/3+1/4+2/3+3/4=x",
+        "2+1/5+1+2/5=3+3/5",
+        "UNSUPPORTED"
+      ]
+    },
+    {
+      "rule_id": "positive_negative_is_positive",
+      "eligible": 15,
+      "out_of_grammar": 9,
+      "in_grammar_mismatched": 2,
+      "reproduced": 4,
+      "in_grammar": 6,
+      "coverage": 0.4,
+      "fidelity": 0.6666666666666666,
+      "strict_rate": 0.26666666666666666,
+      "out_of_grammar_examples": [
+        "7*(-2)=-14",
+        "m*(m+5)*(m-5)=m**3+x*m",
+        "x**2+9*x+14=(x+2)*(x+7)"
+      ]
+    },
+    {
+      "rule_id": "add_instead_of_expand",
+      "eligible": 12,
+      "out_of_grammar": 9,
+      "in_grammar_mismatched": 2,
+      "reproduced": 1,
+      "in_grammar": 3,
+      "coverage": 0.25,
+      "fidelity": 0.3333333333333333,
+      "strict_rate": 0.08333333333333333,
+      "out_of_grammar_examples": [
+        "5*(-3)",
+        "x**2-2*x+5*x-10",
+        "(-1)*(-4)=4"
+      ]
+    },
+    {
+      "rule_id": "subtraction_is_commutative",
+      "eligible": 11,
+      "out_of_grammar": 7,
+      "in_grammar_mismatched": 0,
+      "reproduced": 4,
+      "in_grammar": 4,
+      "coverage": 0.36363636363636365,
+      "fidelity": 1.0,
+      "strict_rate": 0.36363636363636365,
+      "out_of_grammar_examples": [
+        "6*(2-3*x)",
+        "81-53=53-81",
+        "4*(13-2*x)=3*(17-3*x)"
+      ]
+    },
+    {
+      "rule_id": "double_instead_of_square",
+      "eligible": 31,
+      "out_of_grammar": 8,
+      "in_grammar_mismatched": 10,
+      "reproduced": 13,
+      "in_grammar": 23,
+      "coverage": 0.7419354838709677,
+      "fidelity": 0.5652173913043478,
+      "strict_rate": 0.41935483870967744,
+      "out_of_grammar_examples": [
+        "UNSUPPORTED",
+        "x*2",
+        "(4+5)**2=81 and (9+5)**2=196"
+      ]
+    },
+    {
+      "rule_id": "division_is_commutative",
+      "eligible": 17,
+      "out_of_grammar": 7,
+      "in_grammar_mismatched": 5,
+      "reproduced": 5,
+      "in_grammar": 10,
+      "coverage": 0.5882352941176471,
+      "fidelity": 0.5,
+      "strict_rate": 0.29411764705882354,
+      "out_of_grammar_examples": [
+        "UNSUPPORTED",
+        "p*q=q*p",
+        "1/6/3"
+      ]
+    },
+    {
+      "rule_id": "add_instead_of_multiply",
+      "eligible": 11,
+      "out_of_grammar": 3,
+      "in_grammar_mismatched": 4,
+      "reproduced": 4,
+      "in_grammar": 8,
+      "coverage": 0.7272727272727273,
+      "fidelity": 0.5,
+      "strict_rate": 0.36363636363636365,
+      "out_of_grammar_examples": [
+        "UNSUPPORTED",
+        "UNSUPPORTED",
+        "6*x*4=24*x"
+      ]
+    },
+    {
+      "rule_id": "reverse_inequality",
+      "eligible": 21,
+      "out_of_grammar": 6,
+      "in_grammar_mismatched": 9,
+      "reproduced": 6,
+      "in_grammar": 15,
+      "coverage": 0.7142857142857143,
+      "fidelity": 0.4,
+      "strict_rate": 0.2857142857142857,
+      "out_of_grammar_examples": [
+        "UNSUPPORTED",
+        "UNSUPPORTED",
+        "UNSUPPORTED"
+      ]
+    }
+  ]
+}
