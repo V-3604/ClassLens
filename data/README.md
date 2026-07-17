@@ -26,4 +26,4 @@ Carve a fixed held-out slice of labeled (question, wrong-answer → misconceptio
 The official Kaggle page lists **Attribution-NonCommercial 4.0 International (CC BY-NC 4.0)**. This repository does not redistribute the files: `data/` is gitignored. Disclose the source and license in the Devpost submission, and use it only within those terms.
 
 ## Demo fixture
-The committed judge fixture is built from a small, disclosed illustrative composition of official Eedi diagnostic item/distractor pairs. It lets judges run the pipeline without downloading the competition files or making API calls.
+The committed judge fixture is built from a small, disclosed illustrative composition of official Eedi diagnostic item/distractor pairs. Open `examples/sample_report.html` as the zero-setup static artifact. A clean clone cannot run the CLI from this fixture alone: every pipeline command needs the Kaggle download above (at minimum `misconception_mapping.csv`, plus the appropriate prepared data for benchmark, factory, or validation). GPT-backed commands also need either a local cache or an API key.

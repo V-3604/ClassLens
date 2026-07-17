@@ -7,6 +7,7 @@ from html import escape
 from pathlib import Path
 
 from .models import BenchmarkResult, BrokenQuestionFlag, ClassProfile, Misconception, Question, ReteachPlan
+from .profile import reteach_priority
 from .statistics import conservative_lift_interval, wilson_interval
 
 
@@ -156,31 +157,56 @@ def _validation_section(summary: dict[str, int] | None) -> tuple[str, str]:
     return html, markdown
 
 
-def _prevalence_chart(profile: ClassProfile) -> str:
+def _wrap_chart_label(text: str, max_characters: int = 58) -> list[str]:
+    """Wrap taxonomy labels at word boundaries without dropping text."""
+    lines: list[str] = []
+    line = ""
+    for word in text.split():
+        proposed = f"{line} {word}".strip()
+        if line and len(proposed) > max_characters:
+            lines.append(line)
+            line = word
+        else:
+            line = proposed
+    if line:
+        lines.append(line)
+    return lines or [text]
+
+
+def _prevalence_chart(
+    ranked_misconceptions: list[tuple[Misconception, float]],
+    affected_students: dict[str, list[str]],
+) -> str:
     """Return an inline SVG bar chart with real affected-student counts."""
-    if not profile.ranked_misconceptions:
+    if not ranked_misconceptions:
         return "<p>No misconception matches were found.</p>"
-    maximum = max(len(profile.affected_students[item.misconception_id]) for item, _ in profile.ranked_misconceptions)
+    maximum = max(len(affected_students[item.misconception_id]) for item, _ in ranked_misconceptions)
     rows: list[str] = []
-    for index, (misconception, _) in enumerate(profile.ranked_misconceptions[:6]):
-        count = len(profile.affected_students[misconception.misconception_id])
-        width = round(460 * count / maximum)
-        label = escape(misconception.text[:58] + ("…" if len(misconception.text) > 58 else ""))
-        y = 34 + index * 54
+    y = 20
+    for misconception, _ in ranked_misconceptions[:6]:
+        count = len(affected_students[misconception.misconception_id])
+        width = round(520 * count / maximum)
+        labels = _wrap_chart_label(misconception.text)
+        label_svg = "".join(
+            f'<tspan x="0" dy="{0 if index == 0 else 15}">{escape(label)}</tspan>'
+            for index, label in enumerate(labels)
+        )
+        bar_y = y + 15 * len(labels) + 6
         rows.append(
-            f'<text x="0" y="{y}" class="chart-label">{label}</text><rect x="0" y="{y + 8}" '
-            f'width="460" height="16" rx="8" class="chart-track"/><rect x="0" y="{y + 8}" '
-            f'width="{width}" height="16" rx="8" class="chart-fill"/><text x="472" y="{y + 21}" '
+            f'<text x="0" y="{y}" class="chart-label">{label_svg}</text><rect x="0" y="{bar_y}" '
+            f'width="520" height="16" rx="8" class="chart-track"/><rect x="0" y="{bar_y}" '
+            f'width="{width}" height="16" rx="8" class="chart-fill"/><text x="534" y="{bar_y + 13}" '
             f'class="chart-count">{count}</text>'
         )
-    height = 34 + min(6, len(profile.ranked_misconceptions)) * 54
-    return f'<svg class="chart" viewBox="0 0 510 {height}" role="img" aria-label="Students affected by misconception">{"".join(rows)}</svg>'
+        y = bar_y + 44
+    return f'<svg class="chart" viewBox="0 0 575 {y}" role="img" aria-label="Students affected by misconception">{"".join(rows)}</svg>'
 
 
 def _question_breakdown(
     profile: ClassProfile,
     questions: dict[str, Question],
     misconceptions: dict[str, Misconception],
+    confidence_label: str,
 ) -> tuple[str, str]:
     """Render each question's top diagnosis and two transparent ranked alternates."""
     cards: list[str] = []
@@ -213,11 +239,11 @@ def _question_breakdown(
             diagnosis_rows.append(
                 '<div class="diagnosis"><div><span class="answer">Answer: '
                 f"{escape(match.chosen_answer)}</span><strong>{escape(selected)}</strong>"
-                f'<small>GPT-5.6 confidence: {match.confidence:.0%}; {len(group)} learner(s)</small></div>'
+                f'<small>{escape(confidence_label)}: {match.confidence:.0%}; {len(group)} learner(s)</small></div>'
                 f'<div class="alternates"><span>Ranked alternates</span><ol>{alternate_html}</ol></div></div>'
             )
             markdown_rows.append(
-                f"- Answer `{match.chosen_answer}`: **{selected}** (GPT-5.6 confidence {match.confidence:.0%}; "
+                f"- Answer `{match.chosen_answer}`: **{selected}** ({confidence_label} {match.confidence:.0%}; "
                 f"{len(group)} learner(s)). Alternates: {', '.join(alternates) or 'none retained'}."
             )
         cards.append(
@@ -250,21 +276,28 @@ def render_report(
     markdown_path = out_html.with_suffix(".md")
     benchmark_html, benchmark_markdown = _benchmark_section(benchmark)
     validation_html, validation_markdown = _validation_section(validation_summary)
+    flags = broken_questions or []
+    excluded_question_ids = {flag.question_id for flag in flags}
+    ranked_reteach, reteach_students = reteach_priority(profile, excluded_question_ids)
     prevalence_rows: list[str] = []
     markdown_rows: list[str] = []
-    for misconception, prevalence in profile.ranked_misconceptions:
-        students = ", ".join(_display_learner(student) for student in profile.affected_students[misconception.misconception_id])
-        count = len(profile.affected_students[misconception.misconception_id])
+    for misconception, prevalence in ranked_reteach:
+        students = ", ".join(
+            _display_learner(student) for student in reteach_students[misconception.misconception_id]
+        )
+        count = len(reteach_students[misconception.misconception_id])
         prevalence_rows.append(
             f'<li><strong>{escape(misconception.text)}</strong><span>{count} students · {prevalence:.0%}</span>'
             f"<small>{escape(students)}</small></li>"
         )
         markdown_rows.append(f"- **{misconception.text}** — {count} students ({prevalence:.0%}): {students}")
-    question_html, question_markdown = _question_breakdown(profile, questions, misconceptions)
+    confidence_label = "Retrieval match score" if local_only else "GPT-5.6 confidence"
+    question_html, question_markdown = _question_breakdown(
+        profile, questions, misconceptions, confidence_label
+    )
     all_matches = [match for matches in profile.per_question.values() for match in matches]
     slips = sum(match.is_slip for match in all_matches)
     named = sum(match.misconception is not None and not match.is_slip for match in all_matches)
-    flags = broken_questions or []
     flag_html = "".join(
         f'<li><strong>Question {escape(flag.question_id)}</strong><span>{escape(flag.reason)}</span>'
         f'<small>{flag.fraction_wrong:.0%} of recorded responses were incorrect</small></li>'
@@ -303,10 +336,10 @@ def render_report(
 <style>
 :root{{--ink:#172033;--muted:#617084;--panel:#fff;--line:#dbe3eb;--navy:#143d59;--blue:#1376a5;--teal:#0d9b8a;--pale:#eef7fb;--amber:#b96800;--amber-bg:#fff4dd}}*{{box-sizing:border-box}}body{{margin:0;background:#f4f7fa;color:var(--ink);font:15px/1.5 Inter,Segoe UI,Arial,sans-serif}}main{{max-width:1180px;margin:auto;padding:32px 22px 54px}}.hero{{background:linear-gradient(120deg,#102e44,#176f8d);color:white;border-radius:20px;padding:34px 36px;margin-bottom:20px}}.hero h1{{font-size:38px;line-height:1;margin:6px 0 12px}}.hero p{{max-width:710px;margin:0;color:#d9edf5}}.eyebrow{{font-size:11px;font-weight:800;letter-spacing:.12em;margin:0;text-transform:uppercase;color:var(--blue)}}.hero .eyebrow{{color:#8de1de}}.panel,.question,.reteach{{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:24px;margin:18px 0;box-shadow:0 4px 12px #16324a0a}}h2{{margin:0 0 16px;font-size:23px}}h3{{margin:4px 0 8px;font-size:17px}}h4{{margin:17px 0 5px;font-size:13px;color:var(--navy)}}.section-head{{display:flex;align-items:center;justify-content:space-between;gap:12px}}.badge{{background:#dff3ef;color:#08756b;border-radius:99px;padding:5px 10px;font-size:12px;font-weight:800}}.metrics{{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}}.metric{{border:1px solid var(--line);border-radius:12px;padding:14px;background:#fbfdff}}.metric.accent{{border-color:#a5ddd5;background:#f1fbf9}}.metric p,.metric small{{display:block;margin:0;color:var(--muted)}}.metric strong{{display:block;font-size:28px;margin:4px 0;color:var(--navy)}}.fineprint,.question-meta{{color:var(--muted);font-size:13px}}.split{{display:grid;grid-template-columns:1.1fr .9fr;gap:18px}}.chart{{width:100%;height:auto;overflow:visible}}.chart-label{{font-size:12px;fill:#263647}}.chart-track{{fill:#e7eef3}}.chart-fill{{fill:#1376a5}}.chart-count{{font-size:13px;font-weight:800;fill:#143d59}}.ranked-list,.flag-list{{list-style:none;margin:0;padding:0}}.ranked-list li,.flag-list li{{border-top:1px solid var(--line);padding:12px 0;display:grid;gap:3px}}.ranked-list li:first-child,.flag-list li:first-child{{border-top:0}}.ranked-list span,.flag-list span{{color:var(--blue);font-weight:700}}.ranked-list small,.flag-list small{{color:var(--muted)}}.question{{padding:20px}}.diagnosis{{display:grid;grid-template-columns:1fr 1fr;gap:14px;border-top:1px solid var(--line);padding-top:13px;margin-top:13px}}.diagnosis strong,.diagnosis small{{display:block}}.diagnosis small,.alternates span{{color:var(--muted);font-size:12px}}.answer{{font-size:12px;font-weight:800;color:var(--blue);display:block}}.alternates ol{{margin:4px 0 0;padding-left:18px;font-size:13px}}.recheck{{background:var(--amber-bg);border-color:#f0d59f}}.recheck h2{{color:#8b4b00}}.recheck pre{{white-space:pre-wrap;font:inherit;margin:0}}@media(max-width:800px){{main{{padding:16px}}.hero{{padding:28px 24px}}.metrics,.split,.diagnosis{{grid-template-columns:1fr}}.hero h1{{font-size:31px}}}}
 </style></head><body><main>
-<header class="hero"><p class="eyebrow">ClassLens · illustrative Eedi composition</p><h1>Turn wrong answers into tomorrow’s lesson.</h1><p>{profile.n_students} learner responses · named misconceptions, symbolic grounding, and a verified recheck loop.</p><p class="fineprint">{escape(render_note)}</p></header>
+<header class="hero"><p class="eyebrow">ClassLens · illustrative Eedi composition</p><h1>Turn wrong answers into tomorrow’s lesson.</h1><p>{profile.n_students} learners · named misconceptions, symbolic grounding, and a verified recheck loop.</p><p class="fineprint">{escape(render_note)}</p></header>
 {benchmark_html}
 {validation_html}
-<section class="split"><article class="panel"><p class="eyebrow">CLASS PATTERN</p><h2>Who needs what next</h2>{_prevalence_chart(profile)}</article><article class="panel"><p class="eyebrow">SYMPY GROUNDING</p><h2>What the system verified</h2><div class="metrics"><article class="metric"><p>Named misconceptions</p><strong>{named}</strong><small>responses with a named diagnosis</small></article><article class="metric"><p>Slips / no stable misconception</p><strong>{slips}</strong><small>not counted as reteach targets</small></article></div></article></section>
+<section class="split"><article class="panel"><p class="eyebrow">CLASS PATTERN</p><h2>Who needs what next</h2>{_prevalence_chart(ranked_reteach, reteach_students)}</article><article class="panel"><p class="eyebrow">SYMPY GROUNDING</p><h2>What the system verified</h2><div class="metrics"><article class="metric"><p>Named misconceptions</p><strong>{named}</strong><small>responses with a named diagnosis</small></article><article class="metric"><p>Slips / no stable misconception</p><strong>{slips}</strong><small>not counted as reteach targets</small></article></div></article></section>
 <section class="panel"><p class="eyebrow">RETEACH PRIORITY</p><h2>Misconceptions ranked by affected learners</h2><ul class="ranked-list">{"".join(prevalence_rows) or '<li>No misconception matches were found.</li>'}</ul></section>
 <section><p class="eyebrow">EVIDENCE BY QUESTION</p><h2>Diagnosis breakdown</h2>{question_html}</section>
 <section class="panel"><p class="eyebrow">TEACHER REVIEW</p><h2>Questions worth a second look</h2><ul class="flag-list">{flag_html}</ul></section>

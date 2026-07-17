@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import random
 from dataclasses import asdict
 from pathlib import Path
@@ -30,7 +31,7 @@ from .ingest import load_questions, load_responses
 from .benchmark import run_benchmark, run_retrieval_ablation
 from .mapper import map_responses
 from .models import BenchmarkResult, Misconception, ReteachPlan
-from .profile import build_profile
+from .profile import build_profile, reteach_priority
 from .report import render_report
 from .reteach import generate_reteach
 from .statistics import conservative_lift_interval, wilson_interval
@@ -70,8 +71,12 @@ def cmd_diagnose(args: argparse.Namespace) -> int:
         if args.local_only
         else len({(response.question_id, response.chosen_answer, response.explanation) for response in responses})
     )
+    offline = os.environ.get("CLASSLENS_OFFLINE") == "1"
+    if offline:
+        estimated_calls = 0
     if args.dry_run:
-        print(f"Dry run: {len(responses)} responses, {len(taxonomy.misconceptions)} taxonomy labels, up to {estimated_calls} GPT-5.6 calls.")
+        mode = "cache-only, $0 live API" if offline else f"up to {estimated_calls} GPT-5.6 calls"
+        print(f"Dry run: {len(responses)} responses, {len(taxonomy.misconceptions)} taxonomy labels, {mode}.")
         return 0
     if args.local_only:
         print(
@@ -83,6 +88,8 @@ def cmd_diagnose(args: argparse.Namespace) -> int:
             f"Estimated GPT-5.6 calls: up to {estimated_calls} reranks plus one reteach and any "
             "candidate broken-question reviews; cached matches cost $0 on rerun."
         )
+    if offline:
+        print("Offline cache-only mode: any cache miss will fail before a live API request.")
     matches = map_responses(responses, questions, taxonomy, use_rerank=not args.local_only)
     n_students = len({response.student_id for response in responses})
     profile = build_profile(matches, n_students)
@@ -105,8 +112,10 @@ def cmd_diagnose(args: argparse.Namespace) -> int:
         if fallback is not None:
             confirmed_flags = [fallback]
     reteach = []
-    if profile.ranked_misconceptions:
-        top_misconception = profile.ranked_misconceptions[0][0]
+    excluded_question_ids = {flag.question_id for flag in confirmed_flags}
+    ranked_reteach, _ = reteach_priority(profile, excluded_question_ids)
+    if ranked_reteach:
+        top_misconception = ranked_reteach[0][0]
         verified_recheck = _first_verified_recheck(top_misconception.misconception_id)
         if args.local_only and not args.gpt_reteach:
             reteach = [_offline_reteach(top_misconception, verified_recheck)]
@@ -146,20 +155,31 @@ def _load_recheck_quiz() -> str:
     if not accepted:
         return "Factory ran, but no items passed blind verification yet."
     selected = _select_distinct_rechecks(accepted)
-    if len(selected) < 5:
-        raise RuntimeError("Fewer than five distinct canonical verified recheck items are available.")
-    return "\n\n".join(
+    if not selected:
+        return "Factory ran, but no canonical executable-rule rechecks are available yet."
+    note = (
+        "Only misconceptions with executable rules are eligible for a factory-generated recheck item. "
+        "Duplicate rule targets are omitted."
+    )
+    return note + "\n\n" + "\n\n".join(
         f"- {stem}\n  Canonical expression: {expression}\n  Correct answer: {correct}\n  Diagnostic distractor: {distractor}"
-        for stem, expression, correct, distractor in selected[:5]
+        for stem, expression, correct, distractor in selected
     )
 
 
 def _select_distinct_rechecks(items: list[dict[str, object]]) -> list[tuple[str, str, str, str]]:
-    """Canonicalize and deduplicate verified rechecks by executable expression and distractor."""
-    canonical_items = [item for item in (_canonical_recheck(item) for item in items) if item is not None]
+    """Keep one canonical verified recheck for each executable-rule misconception."""
     distinct: dict[tuple[str, str], tuple[str, str, str, str]] = {}
-    for item in canonical_items:
-        distinct.setdefault((item[1], item[3]), item)
+    seen_misconceptions: set[str] = set()
+    for raw_item in items:
+        misconception_id = str(raw_item["misconception_id"])
+        canonical = _canonical_recheck(raw_item)
+        if canonical is None or misconception_id in seen_misconceptions:
+            continue
+        key = (canonical[1], canonical[3])
+        if key not in distinct:
+            distinct[key] = canonical
+            seen_misconceptions.add(misconception_id)
     return list(distinct.values())
 
 

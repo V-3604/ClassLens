@@ -9,6 +9,7 @@ Small, self-contained sample inputs for ClassLens.
 The official release contains item/distractor labels, not row-level student histories. These rows
 are therefore an illustrative classroom composition, never raw student data.
 
-`sample_report.html` and `sample_report.md` are the cached demo report. The verified recheck
-item is included in those files. Repeat demo runs use the local cache and make no API calls. Do
-not fabricate headline metrics: they come from real `bench`, `validate-rules`, and `factory` runs.
+`sample_report.html` and `sample_report.md` are the committed static demo report. Open the HTML
+directly for the zero-setup artifact. Regenerating either file requires the Eedi download and a
+local GPT cache; an uncached GPT-enabled run can call the API. Do not fabricate headline metrics:
+they come from real `bench`, `validate-rules`, and `factory` runs.

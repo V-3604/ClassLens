@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from .models import ClassProfile, MisconceptionMatch
+from .models import ClassProfile, Misconception, MisconceptionMatch
 
 
 def build_profile(matches: list[MisconceptionMatch], n_students: int) -> ClassProfile:
@@ -31,3 +31,18 @@ def build_profile(matches: list[MisconceptionMatch], n_students: int) -> ClassPr
         affected_students={key: sorted(value) for key, value in students_by_misconception.items()},
         per_question=per_question,
     )
+
+
+def reteach_priority(
+    profile: ClassProfile,
+    excluded_question_ids: set[str],
+) -> tuple[list[tuple[Misconception, float]], dict[str, list[str]]]:
+    """Rank only diagnoses whose questions are not awaiting teacher review."""
+    included_matches = [
+        match
+        for question_id, matches in profile.per_question.items()
+        if question_id not in excluded_question_ids
+        for match in matches
+    ]
+    filtered = build_profile(included_matches, profile.n_students)
+    return filtered.ranked_misconceptions, filtered.affected_students
