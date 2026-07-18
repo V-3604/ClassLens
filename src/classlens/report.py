@@ -215,7 +215,7 @@ def _benchmark_html(benchmark: BenchmarkResult | None) -> str:
     <div class="stats">
       <div class="stat"><p class="label">GPT-5.6 best arm @1</p><p class="value num"><span class="count" data-target="{best_at_1:.1f}">{best_at_1:.1f}</span>%</p><p class="ci">95% CI {best_ci[0]:.1%}&ndash;{best_ci[1]:.1%}; n={benchmark.n_items_hypothesis_rerank}</p></div>
       <div class="stat"><p class="label">GPT-5.6 best arm @3</p><p class="value num"><span class="count" data-target="{best_at_3:.1f}">{best_at_3:.1f}</span>%</p><p class="ci">95% CI {wilson_interval(benchmark.correct_at_3_with_hypothesis_rerank, benchmark.n_items_hypothesis_rerank)[0]:.1%}&ndash;{wilson_interval(benchmark.correct_at_3_with_hypothesis_rerank, benchmark.n_items_hypothesis_rerank)[1]:.1%}; n={benchmark.n_items_hypothesis_rerank}</p></div>
-      <div class="stat lift"><p class="label">Measured lift @1</p><p class="value num">+<span class="count" data-target="{lift:.1f}">{lift:.1f}</span>%</p><p class="ci">Conservative 95% CI {lift_ci[0]:+.1%}&ndash;{lift_ci[1]:+.1%}</p></div>
+      <div class="stat lift"><p class="label">Measured lift @1 (pts)</p><p class="value num">+<span class="count" data-target="{lift:.1f}">{lift:.1f}</span></p><p class="ci">Conservative 95% CI {lift_ci[0]*100:+.1f} to {lift_ci[1]*100:+.1f} pts</p></div>
     </div>
     <div class="compare grow">
       <div class="bar-row"><div class="bar-label"><strong>Local retrieval</strong><br>embedding retrieval alone</div><div class="bar-track"><div class="bar-fill gray" style="width:{baseline:.1f}%"></div></div><div class="bar-val num"><span class="count" data-target="{baseline:.1f}">{baseline:.1f}</span>%<small>@1 &middot; CI {baseline_ci[0]:.1%}&ndash;{baseline_ci[1]:.1%}</small></div></div>
