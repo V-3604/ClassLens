@@ -6,16 +6,13 @@ ClassLens takes a class's responses to an Algebra-1 diagnostic quiz and maps eac
 
 Built with **Codex** and **GPT-5.6** for OpenAI Build Week. Track: **Education**.
 
-> Status: all core CLI paths are implemented and locally tested. Retrieval has completed its held-out calibration; factory and executable-rule measurements are seeded, bounded real-Eedi calibrations.
+[![ClassLens class report — measured diagnosis quality on 716 held-out real Eedi pairs](examples/report_preview.png)](https://htmlpreview.github.io/?https://github.com/V-3604/ClassLens/blob/master/examples/sample_report.html)
 
 > **Judge snapshot:** GPT-5.6 Luna’s selected three-hypothesis arm achieved **41.1% @1 / 55.4% @3** on n=716 real held-out Eedi pairs, a **+33.5-point audited @1 lift** over local retrieval. Executable rules achieved **41.1% grammar coverage × 67.0% in-grammar fidelity = 27.5% strict reproduction** (71/258), and the blind factory accepted **10/33 (30.3%)** items while visibly rejecting 23 attempts.
 
-> [View the live sample report (no clone needed)](https://htmlpreview.github.io/?https://github.com/V-3604/ClassLens/blob/master/examples/sample_report.html)
+**See it with zero setup** — [view the live report](https://htmlpreview.github.io/?https://github.com/V-3604/ClassLens/blob/master/examples/sample_report.html) (no clone needed), or open the committed [`examples/sample_report.html`](examples/sample_report.html) directly. It is the pre-rendered judge-facing artifact; it does not run the pipeline or call an API.
 
-<!-- report screenshot: examples/report_preview.png -->
-
-> Zero-setup demo: open [`examples/sample_report.html`](examples/sample_report.html). It is the committed,
-> pre-rendered judge-facing artifact; it does not run the pipeline or call an API.
+> Status: all core CLI paths are implemented and locally tested. Retrieval has completed its held-out calibration; factory and executable-rule measurements are seeded, bounded real-Eedi calibrations.
 
 ## Why
 Algebra 1 is the gatekeeper course, and teachers run the same daily loop — teach, quick-check, reteach — but cannot turn 150 exit-ticket responses into "what does this class actually misunderstand, and what do I reteach tomorrow" in a 20-minute prep. They see scores, not causes. ClassLens surfaces the causes, writes the reteach, and verifies the recheck questions actually target the diagnosed misconceptions.
