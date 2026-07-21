@@ -1,6 +1,6 @@
 # ClassLens class report
 
-Illustrative composition of real Eedi answers for 30 learners. An illustrative composition of real Eedi answers, rendered in local-only mode. The measured GPT-5.6 hold-out evidence is shown below.
+30 learners. An illustrative composition of real Eedi answers, diagnosed with the benchmark-selected GPT-5.6 best arm: three cached misconception hypotheses, hybrid retrieval, then rerank and verification.
 
 ## Measured diagnosis quality
 
@@ -14,48 +14,59 @@ Blind factory round-trip acceptance: **30.3%** (10/33); **23** attempts were vis
 
 ## Class misconception profile
 
-- **Believes multiplying two negatives gives a negative answer** — 14 students (47%): Amina C., Carmen R., Elena M., Gavin T., Isaac W., Lena G., Nora H., Priya V., Riley F., Theo I., Victor Z., Xavier Q., Avery P., Casey R.
-- **Does not know how to find the next term in a sequence** — 10 students (33%): Amina C., DeShawn P., Gavin T., Kai B., Omar J., Theo I., Xavier Q., Blake C., Casey R., Drew M.
-- **Does not know how to write a fraction - just given an integer answer** — 10 students (33%): Carmen R., Farah K., Isaac W., Lena G., Omar J., Riley F., Willow Y., Zane U., Blake C., Drew M.
-- **Simplifies a fraction by adding or subtracting the same amount from the numerator  and denominator** — 8 students (27%): Brandon L., DeShawn P., Gavin T., Jules N., Mateo D., Priya V., Sofia E., Yara X.
+- **Believes multiplying two negatives gives a negative answer** — 13 students (43%): Amina C., Brandon L., Carmen R., DeShawn P., Hana S., Kai B., Nora H., Priya V., Quinn A., Sofia E., Uma O., Willow Y., Avery P.
+- **When adding fractions, adds the numerators and denominators** — 11 students (37%): Brandon L., DeShawn P., Farah K., Gavin T., Isaac W., Jules N., Omar J., Theo I., Xavier Q., Zane U., Drew M.
+- **Mixes up squaring and multiplying by 2 or doubling** — 7 students (23%): Elena M., Jules N., Nora H., Riley F., Uma O., Yara X., Casey R.
+- **Carries out operations from left to right regardless of priority order** — 6 students (20%): Amina C., DeShawn P., Gavin T., Lena G., Sofia E., Willow Y.
+- **Only multiplies the first term in the expansion of a bracket** — 6 students (20%): Carmen R., Elena M., Kai B., Priya V., Victor Z., Avery P.
+- **Confuses the order of operations, believes addition comes before division** — 3 students (10%): Brandon L., Isaac W., Blake C.
+- **Does not consider the denominator when adding/ subtracting fractions. Adds/subtracts the numerator and makes the denominator the one with the highest value.** — 3 students (10%): Elena M., Riley F., Casey R.
+- **When expanding brackets, multiplies out the first term correctly but adds together the number outside the bracket with the second term inside the bracket.** — 3 students (10%): Farah K., Mateo D., Yara X.
 
 ## Symbolic grounding
 
-- Named misconception diagnoses: 52
+- Named misconception diagnoses: 60
 - Symbolically identified slips / non-misconception responses: 1
 
 ## Per-question breakdown
 
-### Question 27: A student thinks multiplying two negative numbers gives a negative answer. Evaluate (-6) * (-4).
-- Answer `B`: **Believes multiplying two negatives gives a negative answer** (Retrieval match score 85%; 14 learner(s)). Alternates: Believes multiplying two positives gives a negative answer, Believes dividing a negative by a negative gives a negative answer.
+### Question 695: \( 18 \div 2+2 \times 2= \)
+- Answer `C`: **Carries out operations from left to right regardless of priority order** (GPT-5.6 confidence 98%; 6 learner(s)). Alternates: Carries out operations from left to right regardless of priority order, unless brackets are used, Confuses the order of operations, believes addition comes before multiplication .
+- Answer `A`: **Confuses the order of operations, believes addition comes before division** (GPT-5.6 confidence 68%; 3 learner(s)). Alternates: Unable to equate a division and multiplication to a single division, Thinks the multiplication sign means to add.
 
-### Question 29: Solve
-\[
-2 n+3 \leq 3 n-7
-\]
-- Answer `A`: **Thinks the nth term is when the value of the term is n** (Retrieval match score 68%; 6 learner(s)). Alternates: Assumes there are only 2 terms in the nth term formula for a quadratic sequence, Does not know how to solve linear equations involving fractions.
-- Answer `D`: **Thinks the nth term is when the value of the term is n** (Retrieval match score 67%; 4 learner(s)). Alternates: Does not think that -n + n = 0, Assumes a negative number is not rational.
+### Question 960: Expand \( 4(3 c+2) \)
+- Answer `D`: **Only multiplies the first term in the expansion of a bracket** (GPT-5.6 confidence 99%; 6 learner(s)). Alternates: Does not correctly apply the distributive property of multiplication, Does not know the distributive property.
+- Answer `C`: **When expanding brackets, multiplies out the first term correctly but adds together the number outside the bracket with the second term inside the bracket.** (GPT-5.6 confidence 99%; 3 learner(s)). Alternates: Adds instead of multiplies when multiplying algebraic terms, Does not understand how to multiply algebraic terms.
 
-### Question 38: Write this as a single fraction as simply as possible:
+### Question 136: The product of two numbers is \( -24 \).
+What could the two numbers be?
+- Answer `A`: **Believes multiplying two negatives gives a negative answer** (GPT-5.6 confidence 98%; 7 learner(s)). Alternates: Thinks multiplying two or more negative numbers together always gives a positive answer, regardless of how many negative numbers there are in the sum, When multiplying with negative numbers, assumes any negative sign can be ignored.
+
+### Question 328: Calculate:
 \(
-\frac{3}{2 x}+\frac{4}{x}
+\frac{2}{9}+\frac{1}{3}
 \)
-- Answer `B`: **Does not know how to write a fraction - just given an integer answer** (Retrieval match score 77%; 10 learner(s)). Alternates: Simplifies a fraction by adding or subtracting the same amount from the numerator  and denominator, Converts a fraction to a percentage by writing the numerator followed by the denominator.
+- Answer `B`: **When adding fractions, adds the numerators and denominators** (GPT-5.6 confidence 99%; 6 learner(s)). Alternates: When adding fractions, uses addition of the denominators as a common denominator, When adding fractions, adds the numerators and multiplies the denominators.
+- Answer `C`: **Does not consider the denominator when adding/ subtracting fractions. Adds/subtracts the numerator and makes the denominator the one with the highest value.** (GPT-5.6 confidence 98%; 3 learner(s)). Alternates: When adding fractions, changes to common denominator but leaves numerators the same, When adding fractions, adds the numerators and denominators.
 
-### Question 86: Work out:
+### Question 511: Express the following as a single fraction, writing your answer as simply as possible: \( \frac{t}{s}+\frac{2 s}{t} \)
+- Answer `B`: **When adding fractions, adds the numerators and denominators** (GPT-5.6 confidence 99%; 5 learner(s)). Alternates: When adding fractions, uses addition of the denominators as a common denominator, Does not find a common denominator when adding/subtracting fractions.
+
+### Question 1190: Solve the equation:
 \(
-\frac{4}{11}+\frac{7}{11}
+-5=p+10
 \)
-Write your answer in its simplest form.
-- Answer `A`: **Simplifies a fraction by adding or subtracting the same amount from the numerator  and denominator** (Retrieval match score 72%; 4 learner(s)). Alternates: Does not know how to write a fraction - just given an integer answer, Mixes up the terms for the parts of a fraction.
-- Answer `B`: **Simplifies a fraction by adding or subtracting the same amount from the numerator  and denominator** (Retrieval match score 73%; 4 learner(s)). Alternates: When adding fractions, uses addition of the denominators as a common denominator, When asked to multiply fractions, uses the method for adding instead.
+- Answer `A`: **Confuses the inverse operations of addition and subtraction when rearranging equations** (GPT-5.6 confidence 86%; 8 learner(s)). Alternates: When solving an equation, uses the same operation rather than the inverse., Subtracts instead of adds when using inverse operations to solve an equation.
 
-### Question 189: What is the \( 15 \) th term of this sequence? \( u_{n}=1-3 n \)
-- Answer `D`: **Does not know how to find the next term in a sequence** (Retrieval match score 75%; 10 learner(s)). Alternates: Thinks n=0 for the first term in a sequence, Thinks the nth term is when the value of the term is n.
+### Question 351: \( (16)^{2}=? \)
+- Answer `B`: **Mixes up squaring and multiplying by 2 or doubling** (GPT-5.6 confidence 98%; 7 learner(s)). Alternates: Thinks index notation represents repeated addition rather than repeated multiplication, Thinks multiplying by a number is the same as raising to the power of that number.
+
+### Question R1: Evaluate (-6) * (-4).
+- Answer `B`: **Believes multiplying two negatives gives a negative answer** (GPT-5.6 confidence 99%; 6 learner(s)). Alternates: When multiplying with negative numbers, assumes any negative sign can be ignored, Ignores the negative sign.
 
 ## Teacher review flags
 
-- Question 29: Least-certain diagnoses in the class — review this item's wording, key, and distractors before reteaching.
+- Question 1190: Least-certain diagnoses in the class — review this item's wording, key, and distractors before reteaching.
 
 ## Reteach plan
 

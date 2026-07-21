@@ -258,6 +258,46 @@ def _rerank_response(
     )
 
 
+BEST_ARM_HYPOTHESIS_COUNT = 3
+BEST_ARM_RETRIEVAL_MODE = "hybrid"
+
+
+def map_response_best_arm(
+    response: StudentResponse,
+    question: Question,
+    taxonomy: Taxonomy,
+) -> MisconceptionMatch:
+    """Diagnose one response with the benchmark-selected best arm.
+
+    This is the measured 41.1% @1 configuration from the held-out Eedi benchmark: hybrid
+    dense+lexical retrieval fused with three cached GPT-5.6 misconception hypotheses, then
+    GPT-5.6 rerank/verify over the fused candidate pool. Correct answers and SymPy-equivalent
+    slips short-circuit locally before any GPT call.
+    """
+    if response.chosen_answer.strip() == question.correct_answer.strip():
+        return map_response(response, question, taxonomy, use_rerank=False)
+    if is_answer_wrong(response, question) is False:
+        return map_response(response, question, taxonomy, use_rerank=False)
+    hypotheses = hypothesize_misconceptions(
+        response, question, count=BEST_ARM_HYPOTHESIS_COUNT
+    )
+    candidates = retrieve_candidates(
+        response,
+        question,
+        taxonomy,
+        hypotheses=hypotheses,
+        retrieval_mode=BEST_ARM_RETRIEVAL_MODE,
+    )
+    return map_response(
+        response,
+        question,
+        taxonomy,
+        use_rerank=True,
+        candidates=candidates,
+        hypothesis="\n".join(hypotheses),
+    )
+
+
 def map_responses(
     responses: list[StudentResponse],
     questions: dict[str, Question],
@@ -273,7 +313,10 @@ def map_responses(
         key = (response.question_id, response.chosen_answer, response.explanation)
         source_match = cached_matches.get(key)
         if source_match is None:
-            source_match = map_response(response, question, taxonomy, use_rerank=use_rerank)
+            if use_rerank:
+                source_match = map_response_best_arm(response, question, taxonomy)
+            else:
+                source_match = map_response(response, question, taxonomy, use_rerank=False)
             cached_matches[key] = source_match
         matches.append(
             MisconceptionMatch(

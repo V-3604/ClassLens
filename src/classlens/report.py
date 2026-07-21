@@ -379,7 +379,7 @@ def render_report(
     render_note = (
         "An illustrative composition of real Eedi answers, rendered in local-only mode. The measured GPT-5.6 hold-out evidence is shown below."
         if local_only
-        else "An illustrative composition of real Eedi answers, rendered through the cached GPT-5.6 rerank and verification path."
+        else "An illustrative composition of real Eedi answers, diagnosed with the benchmark-selected GPT-5.6 best arm: three cached misconception hypotheses, hybrid retrieval, then rerank and verification."
     )
     benchmark_markdown = "No measured benchmark is available yet."
     if benchmark is not None:
@@ -424,7 +424,7 @@ def render_report(
 <footer><span>ClassLens &middot; class report</span><span>Illustrative Eedi composition &middot; {profile.n_students} learners</span></footer></main><script>{script}</script></body></html>'''
     markdown = (
         "# ClassLens class report\n\n"
-        f"Illustrative composition of real Eedi answers for {profile.n_students} learners. {render_note}\n\n"
+        f"{profile.n_students} learners. {render_note}\n\n"
         f"## Measured diagnosis quality\n\n{benchmark_markdown}\n\n"
         f"## Self-verification\n\n{validation_markdown}\n\n{factory_markdown}\n\n"
         "## Class misconception profile\n\n"

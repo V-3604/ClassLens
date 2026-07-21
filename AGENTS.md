@@ -31,7 +31,7 @@ A benchmarked, self-verifying Algebra-1 misconception engine. CLI in, class repo
 - Do not silently catch-and-continue; let failures surface.
 - Any command that hits the API or iterates a dataset must support `--limit N` and, where sensible, `--dry-run`, and print a cost estimate before a batch of API calls.
 
-## Cost discipline (credits are limited; runtime API bills the account SEPARATELY from the $100 Codex credits)
+## Cost discipline
 - Retrieval uses **local embeddings** (sentence-transformers) — no API cost. GPT-5.6 only for rerank/verify + extraction + generation.
 - **Cache every GPT-5.6 call to disk keyed by a hash of (model, prompt, system, temperature)** so re-runs are free. Write the cache on the first pass.
 - Dedupe identical (question, wrong-answer) pairs across students before calling.

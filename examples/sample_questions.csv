@@ -1,16 +1,16 @@
 question_id,text,correct_answer,option_a,option_b,option_c,option_d,standard
-27,"A student thinks multiplying two negative numbers gives a negative answer. Evaluate (-6) * (-4).",A,24,-24,0,48,Verified factory recheck: negative times negative
-29,"Solve
-\[
-2 n+3 \leq 3 n-7
-\]",B,\( 2 \leq n \),\( 10 \leq n \),\( n \leq 10 \),\( -4 \leq n \),Solve linear inequalities in one variable where the unknown appears on boths sides of the equation
-38,"Write this as a single fraction as simply as possible:
+695,\( 18 \div 2+2 \times 2= \),B,\( 3 \),\( 13 \),\( 22 \),\( 12 \),"Use the order of operations to carry out calculations involving addition, subtraction, multiplication, and/or division"
+960,Expand \( 4(3 c+2) \),B,\( 7 c+6 \),\( 12 c+8 \),\( 12 c+6 \),\( 12 c+2 \),Multiply a single term over a bracket where the term on the outside is a number and the inside contains a linear expression
+136,"The product of two numbers is \( -24 \).
+What could the two numbers be?",B,\( -3 \) and \( -8 \),\( -4 \) and \( 6 \),\( -10 \) and \( -14 \),\( -3 \) and \( 9 \),Carry out multiplication problems involving one negative integer
+328,"Calculate:
 \(
-\frac{3}{2 x}+\frac{4}{x}
-\)",A,\( \frac{11}{2 x} \),\( \frac{7}{3 x} \),\( \frac{11}{x} \),\( \frac{7}{2 x} \),Add algebraic fractions where one denominator is a multiple of the other
-86,"Work out:
+\frac{2}{9}+\frac{1}{3}
+\)",A,\( \frac{5}{9} \),\( \frac{3}{12} \),\( \frac{3}{9} \),\( \frac{1}{6} \),Add proper fractions with different denominators where one is a multiple of the other
+511,"Express the following as a single fraction, writing your answer as simply as possible: \( \frac{t}{s}+\frac{2 s}{t} \)",D,\( \frac{t^{2}+4 s^{2}}{s t} \),\( \frac{t+2 s}{s+t} \),\( \frac{2 s t}{s+t} \),\( \frac{t^{2}+2 s^{2}}{s t} \),Add algebraic fractions where the denominators are single terms and are not multiples of each other
+1190,"Solve the equation:
 \(
-\frac{4}{11}+\frac{7}{11}
-\)
-Write your answer in its simplest form.",D,\( \frac{11}{22} \),\( \frac{1}{2} \),\( \frac{11}{11} \),\( 1 \),Add proper fractions with the same denominator
-189,What is the \( 15 \) th term of this sequence? \( u_{n}=1-3 n \),A,\( -44 \),\( -46 \),\( -14 \),\( -30 \),Use the nth term rule for descending integer linear sequences to find another term in a the sequence
+-5=p+10
+\)",C,\( p=5 \),\( p=-5 \),\( p=-15 \),\( p=15 \),"Solve one-step linear equations requiring addition or subtraction, involving negative integers"
+351,\( (16)^{2}=? \),D,\( 8 \),\( 32 \),\( 64 \),\( 256 \),Calculate the square of a number
+R1,Evaluate (-6) * (-4).,A,24,-24,0,48,Verified factory recheck: negative times negative

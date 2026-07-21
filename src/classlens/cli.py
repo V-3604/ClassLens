@@ -64,12 +64,17 @@ def cmd_diagnose(args: argparse.Namespace) -> int:
     if not taxonomy_path.exists():
         taxonomy_path = args.questions.parent / "misconceptions.csv"
     taxonomy = Taxonomy.load(taxonomy_path)
+    distinct_pairs = len(
+        {(response.question_id, response.chosen_answer, response.explanation) for response in responses}
+    )
+    # The GPT path runs the benchmark-selected best arm: one three-hypothesis batch plus one
+    # rerank per distinct wrong answer; correct answers and slips short-circuit locally.
     estimated_calls = (
         1
         if args.local_only and args.gpt_reteach
         else 0
         if args.local_only
-        else len({(response.question_id, response.chosen_answer, response.explanation) for response in responses})
+        else distinct_pairs * 2
     )
     offline = os.environ.get("CLASSLENS_OFFLINE") == "1"
     if offline:
@@ -83,13 +88,19 @@ def cmd_diagnose(args: argparse.Namespace) -> int:
             "Estimated GPT-5.6 calls: up to "
             f"{estimated_calls} cached reteach-plan generation; local retrieval and SymPy checks are free."
         )
+    elif offline:
+        # A spend estimate is meaningless once the offline guard has zeroed it out; report the
+        # cached work being replayed instead, which is what makes the run reproducible.
+        print(
+            f"Replaying cached GPT-5.6 responses ({distinct_pairs} hypothesis batches + "
+            f"{distinct_pairs} reranks, plus reteach): deterministic, $0."
+        )
     else:
         print(
-            f"Estimated GPT-5.6 calls: up to {estimated_calls} reranks plus one reteach and any "
-            "candidate broken-question reviews; cached matches cost $0 on rerun."
+            f"Estimated GPT-5.6 calls: up to {estimated_calls} best-arm calls "
+            f"({distinct_pairs} hypothesis batches + {distinct_pairs} reranks) plus one reteach "
+            "and any candidate broken-question reviews; cached matches cost $0 on rerun."
         )
-    if offline:
-        print("Offline cache-only mode: any cache miss will fail before a live API request.")
     matches = map_responses(responses, questions, taxonomy, use_rerank=not args.local_only)
     n_students = len({response.student_id for response in responses})
     profile = build_profile(matches, n_students)
@@ -142,7 +153,10 @@ def cmd_diagnose(args: argparse.Namespace) -> int:
     elif args.local_only:
         print("Local-only report mode: no GPT-5.6 calls were made; benchmark metrics remain measured separately.")
     else:
-        print("Diagnosis includes GPT-5.6 rerank/verify, symbolic grounding, review flags, and one reteach plan.")
+        print(
+            "Diagnosis ran the benchmark-selected GPT-5.6 best arm (three hypotheses + "
+            "rerank/verify), symbolic grounding, review flags, and one reteach plan."
+        )
     return 0
 
 

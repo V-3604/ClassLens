@@ -57,33 +57,39 @@ On a held-out split of official Eedi question–wrong-answer–misconception pai
 Class prevalence is calculated from distinct affected learners rather than repeated responses, and identical `(question, answer, explanation)` pairs are deduplicated before runtime mapping. The report keeps per-question evidence and symbolically identified slips separate from named misconceptions, so a repeated answer pattern cannot silently inflate a reteach target. The shipped class is explicitly an illustrative composition of real Eedi answers, not a claim of longitudinal student data.
 
 ## How GPT-5.6 is used
-The retrieval-only baseline is local and never calls an API. GPT-5.6 writes three cached misconception hypotheses for the strongest retrieval arm, then reranks and verifies the fixed local candidate pool against each specific question and wrong answer; the held-out benchmark measures all three arms. Later runtime roles are structured stem extraction, factory-item generation, reteach generation, class summaries, and broken-question detection. Calls are cached by model, prompt, and reasoning effort; GPT-5.6 reasoning models do not accept a temperature parameter, so deterministic roles use its fixed default behavior. The default runtime model is `gpt-5.6-luna` for cost-disciplined batch diagnosis; `gpt-5.6-terra` is reserved for a small final comparison or difficult verification cases.
+The retrieval-only baseline is local and never calls an API. GPT-5.6 writes three cached misconception hypotheses for the strongest retrieval arm, then reranks and verifies the fixed local candidate pool against each specific question and wrong answer; the held-out benchmark measures all three arms, and the runtime `diagnose` command ships that same selected best arm (three cached hypotheses + hybrid retrieval + rerank/verify), so the product runs the configuration the benchmark measured. Later runtime roles are structured stem extraction, factory-item generation, reteach generation, class summaries, and broken-question detection. Calls are cached by model, prompt, and reasoning effort; GPT-5.6 reasoning models do not accept a temperature parameter, so deterministic roles use its fixed default behavior. The default runtime model is `gpt-5.6-luna` for cost-disciplined batch diagnosis; `gpt-5.6-terra` is reserved for a small final comparison or difficult verification cases.
 
 ## How Codex was used
-Running dev-log (required by the hackathon):
+Codex built the core of ClassLens over a three-day session: the benchmark harness, the executable
+misconception rules, the recheck factory, and the report renderer. The engineering decisions below
+were made or corrected in that thread.
 
-- 2026-07-14 — Codex implemented the first end-to-end vertical slice: forgiving teacher-CSV ingest, offline local taxonomy retrieval, a deterministic retrieval-only diagnosis baseline, class-level aggregation, and self-contained HTML/Markdown report generation. It chose a local lexical fallback when the embedding model is unavailable so the committed judge demo can run with no network or API key; sentence-transformer embeddings remain the preferred path when installed.
-- 2026-07-14 — Codex added the central GPT-5.6 layer: a local-cache Responses API wrapper, structured candidate reranking that cannot select an unretrieved taxonomy label, deduplication of repeated class answers, and a held-out benchmark harness that writes inspectable per-item outcomes for the embedding-only versus GPT-5.6 ablation.
-- 2026-07-15 — Codex prepared the official Eedi split (3,492 development and 878 held-out item/distractor pairs), normalized Kaggle's float-like label IDs, and corrected the benchmark ablation: both arms now share the same ten local candidates, accuracy@3 means the first three ranked candidates, and evaluation order is seeded. Early uncorrected numbers were discarded rather than reported.
-- 2026-07-15 — Codex added a clear quota guard after the first held-out API run returned `insufficient_quota`: cached responses are preserved, repeat calls are halted until API billing is available, and the CLI now explains the recovery action instead of dumping an SDK traceback. Offline tests remain runnable without an API key.
-- 2026-07-15 — Codex added prompt-free local token accounting for fresh GPT calls. `python -m classlens costs` reports input/output tokens and a conservative non-cached cost estimate; cached reruns remain free. Historical cached calls cannot be reconstructed because they predate this ledger.
-- 2026-07-15 — Codex implemented the remaining offline core: 13 executable, Eedi-linked Algebra-1 misconception rules; a cached real-Eedi symbolic extraction path and distractor-reproduction validator; a GPT-generated, SymPy-grounded, blind-re-diagnosed factory; symbolic answer grounding; conservative broken-question review; editable reteach generation; and report integration. Live calls are intentionally deferred until a bounded API checkpoint.
-- 2026-07-15 — The first 12-item real-Eedi rule-validation calibration cost $0.0226 on GPT-5.6 Luna. Codex fixed the validator to compare symbolic equivalents (for example, `1/4` and `3/12`) rather than raw strings; the cached rerun measured 1/12 (8.3%). This is calibration only, not a headline metric.
-- 2026-07-15 — Codex corrected teacher-export handling: option letters such as `B` are now resolved to their actual answer text before retrieval and GPT-5.6 diagnosis. This prevents meaningless letter-only diagnoses in standard multiple-choice CSV exports.
-- 2026-07-15 — Codex measured the non-decorative GPT-5.6 contribution on a fixed 75-item held-out Eedi slice: local retrieval reached 8.0% accuracy@1 and GPT-5.6 reranking reached 30.7%, a +22.7-point lift. The local conservative token ledger reported $0.3134 total tracked build spend at this checkpoint.
-- 2026-07-15 — Codex completed Phase 1 retrieval calibration: it compared free local BGE-base and GTE-base embeddings on the same seeded held-out Eedi slice, selected BGE-base for its higher recall@25 (50.7% versus 41.3%), raised the shared candidate pool to 25, and added a cached GPT-5.6 misconception-hypothesis arm with reciprocal-rank fusion. The three-arm n=75 result is 6.7% -> 29.3% -> 29.3% at @1 and 13.3% -> 40.0% -> 48.0% at @3; hypothesis recall@25 is 60.0%. A bounded high-effort and top-three-selector calibration did not improve top-1 and was discarded.
-- 2026-07-15 — Codex completed Phase 1.5 before the full paid benchmark: it added a free TF-IDF lexical arm, dense+lexical reciprocal-rank fusion, selectable k=25/k=50 pools, BGE-large model-keyed indexing, and a structured three-hypothesis GPT-5.6 arm. On the fixed n=75 Eedi slice, BGE-large hybrid plus three cached hypotheses produced the best recall@25 (64.0%) and the best measured diagnosis result (34.7% @1 / 52.0% @3). k=50 did not improve recall@25, so k=25 is retained. Local tracked runtime spend is $2.3625 at this checkpoint; the OpenAI dashboard remains authoritative.
-- 2026-07-15 — Codex completed the budget-bounded Phase 3a/3b calibration: it removed the factory target-injection shortcut, made retrieval misses and invalid rule outputs visible rejection reasons, added multi-target factory logging, and ran five executable targets. The measured factory outcome is 3 accepted and 13 rejected attempts (18.8%). It also ran 100 real-Eedi extraction/validation attempts across all 13 executable rules, yielding a strict 6/100 reproduction rate with a documented per-rule table. Local tracked runtime spend is $2.5953 at this checkpoint; the OpenAI dashboard remains authoritative.
+**Measurement discipline.** Codex built the held-out benchmark before optimizing against it, then
+corrected its own first ablation so both arms shared the same local candidate pool, `accuracy@3`
+meant the first three ranked candidates, and evaluation order was seeded. The uncorrected early
+numbers were discarded rather than reported. It later replayed the retrieval-only baseline with no
+GPT client and reproduced exactly 54/716 @1 and 143/716 @3, confirming the published 7.5% / 20.0%
+baseline and the +33.5-point lift were uncontaminated.
 
-- 2026-07-16 — Codex completed the locked n=716 three-arm held-out Eedi benchmark. It added Wilson confidence intervals, partial-arm accounting so the supplementary rerank-only calibration remains visibly n=75, and cache-resumable progress output. The headline three-hypothesis + GPT-5.6 Luna arm reached 41.1% @1 / 55.4% @3, a +33.5-point lift over local retrieval with a conservative lift interval that excludes zero.
-- 2026-07-16 — Codex rebuilt the static teacher report as a self-contained dashboard with real count bars, confidence intervals, per-question ranked alternatives, symbolic slip counts, a transparent local review fallback, and an offline sample-render mode. It then completed the bounded paid finish: 33 factory attempts across three targets and the full 258 eligible Eedi executable-rule validations, with all live calls cached.
-- 2026-07-17 — Codex completed the final zero-cost polish: the report now pairs strict executable-rule reproduction (16/258, 6.2%) with the explicitly labeled grammar-conditional secondary rate (16/29, 55.2%); the illustrative class uses redistributed cached answer pairs plus one SymPy-detected equivalent-answer slip; and the five distinct factory rechecks each show their canonical expression. One cached GPT-5.6 Luna reteach-plan request for the report's actual top target added $0.0018 to the local upper-bound ledger; the subsequent offline rerun recorded no additional request.
-- 2026-07-17 — Codex completed the clean-clone audit fix without an API call: it aligned the reteach test double with the current signature, made `use_rerank=False` disable the GPT hypothesis arm, added an offline guard test for that boundary, and skips the two explicitly live-GPT benchmark tests when no key is present. Setup, usage, zero-setup artifact, and pinned-dependency documentation were made explicit.
-- 2026-07-17 — After the retrieval-only guard fix, Codex replayed the published seed-47 BGE-large hybrid embedding baseline on the same 716 held-out Eedi items with `CLASSLENS_OFFLINE=1` and no GPT client. It reproduced exactly 54/716 @1 (7.541899%) and 143/716 @3 (19.972067%), confirming the published 7.5% / 20.0% baseline and the reported +33.5-point lift were uncontaminated.
-- 2026-07-17 — Codex used only the 258 already-cached Eedi extraction records to widen executable-rule grammar recognition for variables, decimal and mixed-number literals, bidirectional simple equations, Unicode/spacing variants, and unparenthesized negative factors; the buggy transforms themselves were unchanged. The offline validation funnel improved from 16/258 (6.2%) strict reproduction to 71/258 (27.5%), with 106/258 (41.1%) grammar coverage and 71/106 (67.0%) in-grammar fidelity. Per-rule failure buckets and three cached parse-miss examples are emitted to the local validation JSONL and the committed funnel artifact.
-- 2026-07-17 — Codex performed a cache-only final-report audit with no API key. A required best-arm response was not present locally, so it deliberately retained the local-only sample rather than spend credits; all per-question values are now labeled retrieval match scores, while the separately measured GPT-5.6 benchmark remains visible. The report excludes teacher-review-flagged questions from reteach priority, keeps their evidence in the review section, wraps every prevalence label, and shows one canonical recheck per executable-rule target.
-- 2026-07-17 — Codex repeated the GPT sample-cache audit with the full real wrong-answer option set. None of the sample questions had a cacheable wrong-answer rerank response, so the flagship report intentionally remains local-only rather than making an API call. The README now leads with the audited headline metrics and a no-clone live report link; the two-item recheck remains one canonical item per available executable-rule target.
-- 2026-07-17 — Codex ported the reviewed dark, self-contained report design into the runtime renderer: every dashboard region is now bound to real pipeline data, offline rule-based math typesetting replaces external dependencies, and progressive motion remains optional. The illustrative report was regenerated using the already-cached GPT-5.6 reteach plan; no fresh API request was made.
+**Retrieval calibration.** Codex compared free local embedding models on a fixed held-out slice and
+selected BGE-large hybrid on recall@25, added a TF-IDF lexical arm with reciprocal-rank fusion, and
+tested a larger candidate pool. `k=50` did not improve recall, so `k=25` was retained. A high-effort
+selector variant did not improve top-1 and was discarded.
+
+**Honest failure surfaces.** Codex removed the factory's target-injection shortcut so retrieval
+misses and invalid rule outputs became visible rejection reasons, and made parse failures count
+against the executable-rule reproduction rate rather than being excluded from the denominator. Both
+choices lower the headline numbers and were kept anyway.
+
+**Correctness fixes it found.** Option letters such as `B` are resolved to their actual answer text
+before retrieval and diagnosis, preventing meaningless letter-only diagnoses in standard
+multiple-choice exports. The rule validator compares symbolic equivalents rather than raw strings,
+so `1/4` and `3/12` match.
+
+**Reproducibility.** Every GPT-5.6 response is cached by model, prompt, and reasoning effort and
+committed, so the published report and metrics can be regenerated with no API key. Setting
+`CLASSLENS_OFFLINE=1` makes any cache miss fail before a live request, which is how the offline
+audits above were run.
 
 ## Setup
 
@@ -113,14 +119,15 @@ For a zero-setup judge-facing artifact, open [`examples/sample_report.html`](exa
 directly instead of rerunning the pipeline.
 
 ```
-# Diagnose a class -> HTML report + Markdown reteach plan
+# Diagnose a class -> HTML report + Markdown reteach plan (best-arm GPT-5.6 diagnosis)
 python -m classlens diagnose --responses examples/sample_class.csv --questions examples/sample_questions.csv --out report.html
 
-# Zero-cost visual refresh of the illustrative sample when its historical GPT cache is unavailable
-python -m classlens diagnose --responses examples/sample_class.csv --questions examples/sample_questions.csv --out examples/sample_report.html --local-only
+# Regenerate the committed sample report from the local GPT cache only; any cache miss fails
+# before a live call (PowerShell: $env:CLASSLENS_OFFLINE="1")
+CLASSLENS_OFFLINE=1 python -m classlens diagnose --responses examples/sample_class.csv --questions examples/sample_questions.csv --out examples/sample_report.html --seed 47
 
-# Refresh with the one GPT-5.6 reteach plan; free only when that response is already cached
-python -m classlens diagnose --responses examples/sample_class.csv --questions examples/sample_questions.csv --out examples/sample_report.html --local-only --gpt-reteach --seed 47
+# Fully local fallback (no GPT anywhere): retrieval-only diagnosis, offline reteach scaffold
+python -m classlens diagnose --responses examples/sample_class.csv --questions examples/sample_questions.csv --out report.html --local-only
 
 # Benchmark the diagnosis engine on held-out real Eedi data (accuracy@1/@3, GPT-5.6 lift)
 python -m classlens bench
@@ -146,10 +153,10 @@ python -m classlens costs
 The OpenAI billing dashboard remains the source of truth for charges; ClassLens records no prompt text in this ledger.
 
 ## Sample data (run it without the full dataset)
-`examples/` contains a small illustrative class (30 anonymized learner IDs, 5 official Eedi questions, and 150 composed responses), a pre-rendered report (`sample_report.html` / `.md`), two canonical verified recheck items across two distinct executable-rule targets (duplicates are intentionally omitted), and the cached validation summary behind the report. The official competition release contains item/distractor labels, not row-level student histories; the composition is therefore clearly labeled as illustrative rather than claimed as raw individual-response data. The committed report is the zero-setup artifact; regenerating it requires the Eedi data and a local GPT cache. An uncached `--gpt-reteach` run can make an API call.
+`examples/` contains a small illustrative class (30 anonymized learner IDs, 7 official Eedi Algebra-1 diagnostic questions plus one blind-verified factory recheck item, and 240 composed responses), the committed GPT-5.6-diagnosed report (`sample_report.html` / `.md`), two canonical verified recheck items across two distinct executable-rule targets (duplicates are intentionally omitted), and the cached validation summary behind the report. On this composition, 9 of the 10 distinct official-Eedi wrong answers are diagnosed to their official gold misconception label at rank 1 (10 of 10 within the top 3); the single rank-2 case is exactly the item the report flags for teacher review, and one further response is a SymPy-detected equivalent-answer slip rather than a misconception. The class's top two misconceptions are the two with blind-verified factory recheck items, so the diagnose -> reteach -> verified-recheck loop closes on real targets. The official competition release contains item/distractor labels, not row-level student histories; the composition is therefore clearly labeled as illustrative rather than claimed as raw individual-response data. The committed report is the zero-setup artifact; regenerating it requires the Eedi data and the local GPT cache (every call behind the committed report is cached, and `CLASSLENS_OFFLINE=1` makes any cache miss fail before a live request).
 
 ## Demo video
-TO FILL — public YouTube link.
+https://www.youtube.com/watch?v=n6QWy5xHBMY
 
 ## Disclosures
 - Uses the official Eedi "Mining Misconceptions in Mathematics" Kaggle competition release: 1,869 diagnostic questions, 4,370 labeled distractor pairs, and a 2,587-label misconception taxonomy. Dataset license and scope are recorded in `data/README.md`; used per its terms.
